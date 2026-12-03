@@ -43,4 +43,4 @@ export function createAuthRateLimit(consume: ConsumeRateLimit = consumeRedisAuth
   };
 }
 
-export const authRateLimit = createAuthRateLimit();
+export const authRateLimit: RequestHandler = createAuthRateLimit();
