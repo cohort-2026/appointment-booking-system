@@ -156,6 +156,15 @@ const DEFAULT_SCHEDULE: Record<string, WorkingDay> = {
   Sunday: { working: false, start: "09:00", end: "13:00" },
 };
 
+const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+type AvailabilityRule = {
+  dayOfWeek: number;
+  startTime: string;
+  endTime: string;
+  active: boolean;
+};
+
 const DEFAULT_SERVICES: ServiceItem[] = [
   { id: "svc-1", name: "Standard Haircut", durationMinutes: 30, expectedPrice: 180, active: true },
   { id: "svc-2", name: "Beard Sculpt & Trim", durationMinutes: 20, expectedPrice: 100, active: true },
@@ -189,6 +198,7 @@ export default function BusinessStaff() {
   const [assignedServiceIds, setAssignedServiceIds] = useState<string[]>([]);
   const [staffSchedule, setSchedule] = useState<Record<string, WorkingDay>>(DEFAULT_SCHEDULE);
   const [isSavingManage, setIsSavingManage] = useState(false);
+  const [isLoadingSchedule, setIsLoadingSchedule] = useState(false);
 
   useEffect(() => {
     if (!user) return;
@@ -290,7 +300,7 @@ export default function BusinessStaff() {
   };
 
   // Open Manage Services & Calendar
-  const handleOpenCalendarAndManage = (staff: StaffMember) => {
+  const handleOpenCalendarAndManage = async (staff: StaffMember) => {
     setManagingStaff(staff);
     setActiveTab("CALENDAR");
 
@@ -300,6 +310,24 @@ export default function BusinessStaff() {
 
     setAssignedServiceIds(matchedIds.length > 0 ? matchedIds : ["svc-1"]);
     setSchedule(DEFAULT_SCHEDULE);
+    setIsLoadingSchedule(true);
+    try {
+      const response = await apiFetch<{ success: boolean; schedule: AvailabilityRule[] }>(
+        `/business/staff/${staff.id}/availability`,
+      );
+      if (response.schedule.length > 0) {
+        setSchedule(Object.fromEntries(WEEKDAYS.map((day, dayOfWeek) => {
+          const rule = response.schedule.find((item) => item.dayOfWeek === dayOfWeek);
+          return [day, rule
+            ? { working: rule.active, start: rule.startTime, end: rule.endTime }
+            : DEFAULT_SCHEDULE[day]!];
+        })));
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not load staff working hours.");
+    } finally {
+      setIsLoadingSchedule(false);
+    }
   };
 
   const toggleServiceQualification = (serviceId: string) => {
@@ -346,14 +374,30 @@ export default function BusinessStaff() {
     setIsSavingManage(true);
 
     try {
-      await apiFetch(`/business/staff/${managingStaff.id}/availability`, {
-        method: "PUT",
-        body: JSON.stringify({ schedule: staffSchedule }),
-      }).catch(() => {});
+      const response = await apiFetch<{ success: boolean; schedule: AvailabilityRule[] }>(
+        `/business/staff/${managingStaff.id}/availability`,
+        {
+          method: "PUT",
+          body: JSON.stringify({
+            availability: WEEKDAYS.map((day, dayOfWeek) => ({
+              dayOfWeek,
+              startTime: staffSchedule[day]!.start,
+              endTime: staffSchedule[day]!.end,
+              active: staffSchedule[day]!.working,
+            })),
+          }),
+        },
+      );
 
+      setSchedule(Object.fromEntries(WEEKDAYS.map((day, dayOfWeek) => {
+        const rule = response.schedule.find((item) => item.dayOfWeek === dayOfWeek);
+        return [day, rule
+          ? { working: rule.active, start: rule.startTime, end: rule.endTime }
+          : DEFAULT_SCHEDULE[day]!];
+      })));
       toast.success(`Weekly hours saved for ${managingStaff.name}.`);
-    } catch {
-      toast.error("Could not update hours.");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update hours.");
     } finally {
       setIsSavingManage(false);
     }
@@ -965,6 +1009,7 @@ export default function BusinessStaff() {
                 </p>
 
                 <div className="divide-y divide-slate-100 rounded-2xl border border-slate-200 bg-slate-50/50 p-4">
+                  {isLoadingSchedule && <p role="status" className="pb-3 text-xs text-slate-500">Loading working hours…</p>}
                   {Object.keys(DEFAULT_SCHEDULE).map((day) => {
                     const conf = staffSchedule[day] || { working: false, start: "09:00", end: "17:00" };
                     return (
@@ -974,6 +1019,7 @@ export default function BusinessStaff() {
                             type="checkbox"
                             id={`shift-${day}`}
                             checked={conf.working}
+                            disabled={isLoadingSchedule || isSavingManage}
                             onChange={(e) => updateScheduleDay(day, { working: e.target.checked })}
                             className="h-4 w-4 rounded border-slate-300 text-[#0EA5E9] focus:ring-[#0EA5E9]"
                           />
@@ -987,6 +1033,7 @@ export default function BusinessStaff() {
                             <input
                               type="time"
                               value={conf.start}
+                              disabled={isLoadingSchedule || isSavingManage}
                               onChange={(e) => updateScheduleDay(day, { start: e.target.value })}
                               className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
                             />
@@ -994,6 +1041,7 @@ export default function BusinessStaff() {
                             <input
                               type="time"
                               value={conf.end}
+                              disabled={isLoadingSchedule || isSavingManage}
                               onChange={(e) => updateScheduleDay(day, { end: e.target.value })}
                               className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
                             />
@@ -1017,7 +1065,7 @@ export default function BusinessStaff() {
                   <button
                     type="button"
                     onClick={handleSaveWorkingHours}
-                    disabled={isSavingManage}
+                    disabled={isSavingManage || isLoadingSchedule}
                     className="rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-slate-800 disabled:opacity-50"
                   >
                     {isSavingManage ? "Saving..." : "Save Working Hours"}

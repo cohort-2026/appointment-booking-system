@@ -65,6 +65,7 @@ export function allowedStaffStatuses(
   now = new Date(),
 ): StaffStatus[] {
   if (!ACTIVE_APPOINTMENT_STATUSES.includes(appointment.status)) return [];
+
   if (appointment.scheduledStart <= now) return ["COMPLETED", "NO_SHOW"];
   return actor === "STAFF" ? [] : ["CANCELLED"];
 }
