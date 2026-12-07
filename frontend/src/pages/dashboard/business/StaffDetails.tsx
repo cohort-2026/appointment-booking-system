@@ -13,11 +13,13 @@ type ServiceItem = {
   active: boolean;
 };
 
-type WorkingDay = {
-  working: boolean;
+// One block of working time, e.g. 09:00 to 12:00. A day with no intervals is a day off.
+type Interval = {
   start: string;
   end: string;
 };
+
+type WeeklySchedule = Record<string, Interval[]>;
 
 type StaffMemberDetails = {
   id: string;
@@ -27,19 +29,31 @@ type StaffMemberDetails = {
   role: string;
   status: "Active" | "On leave" | "Inactive";
   assignedServiceIds: string[];
-  schedule: Record<string, WorkingDay>;
+  schedule: WeeklySchedule;
 };
 
 const DAYS_OF_WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
-const DEFAULT_SCHEDULE: Record<string, WorkingDay> = {
-  Monday: { working: true, start: "09:00", end: "17:00" },
-  Tuesday: { working: true, start: "09:00", end: "17:00" },
-  Wednesday: { working: true, start: "09:00", end: "17:00" },
-  Thursday: { working: true, start: "09:00", end: "17:00" },
-  Friday: { working: true, start: "09:00", end: "16:00" },
-  Saturday: { working: false, start: "09:00", end: "13:00" },
-  Sunday: { working: false, start: "09:00", end: "13:00" },
+const emptySchedule = (): WeeklySchedule =>
+  Object.fromEntries(DAYS_OF_WEEK.map((day) => [day, [] as Interval[]]));
+
+const plusHour = (time: string): string => {
+  const [h, m] = time.split(":").map(Number);
+  return `${String(Math.min(h + 1, 23)).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+};
+
+// Quick check before saving. The backend stays the real authority on validation.
+const validateSchedule = (schedule: WeeklySchedule): string | null => {
+  for (const day of DAYS_OF_WEEK) {
+    const sorted = [...(schedule[day] ?? [])].sort((a, b) => a.start.localeCompare(b.start));
+    for (let i = 0; i < sorted.length; i++) {
+      const { start, end } = sorted[i];
+      if (!start || !end) return `${day}: fill in both start and end times.`;
+      if (start >= end) return `${day}: each interval must end after it starts.`;
+      if (i > 0 && start < sorted[i - 1].end) return `${day}: intervals must not overlap.`;
+    }
+  }
+  return null;
 };
 
 export default function StaffDetails() {
@@ -50,7 +64,7 @@ export default function StaffDetails() {
   const [staff, setStaff] = useState<StaffMemberDetails | null>(null);
   const [allServices, setAllServices] = useState<ServiceItem[]>([]);
   const [assignedIds, setAssignedIds] = useState<string[]>([]);
-  const [schedule, setSchedule] = useState<Record<string, WorkingDay>>(DEFAULT_SCHEDULE);
+  const [schedule, setSchedule] = useState<WeeklySchedule>(emptySchedule);
   const [fetching, setFetching] = useState(true);
   const [savingServices, setSavingServices] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
@@ -77,7 +91,7 @@ export default function StaffDetails() {
         setAllServices(svcRes.services ?? []);
         setStaff(staffRes.staff);
         setAssignedIds(staffRes.staff.assignedServiceIds ?? []);
-        setSchedule(staffRes.staff.schedule ?? DEFAULT_SCHEDULE);
+        setSchedule({ ...emptySchedule(), ...(staffRes.staff.schedule ?? {}) });
       } catch (err) {
         console.error("Staff details fetch error:", err);
         setLoadError("We couldn't load this staff profile. Please try again.");
@@ -95,7 +109,7 @@ export default function StaffDetails() {
     );
   };
 
-   const handleSaveServices = async () => {
+  const handleSaveServices = async () => {
     if (!staff) return;
     setSavingServices(true);
     try {
@@ -107,24 +121,54 @@ export default function StaffDetails() {
       toast.success("Service assignments updated. Customers can now book these services.");
     } catch (err) {
       toast.error(
-        err instanceof Error && err.message
-          ? err.message
-          : "Could not update service assignments."
+        err instanceof Error && err.message ? err.message : "Could not update service assignments."
       );
     } finally {
       setSavingServices(false);
     }
   };
 
-  const updateScheduleDay = (day: string, patch: Partial<WorkingDay>) => {
+  const toggleDay = (day: string, working: boolean) => {
     setSchedule((prev) => ({
       ...prev,
-      [day]: { ...prev[day], ...patch } as WorkingDay,
+      [day]: working ? [{ start: "09:00", end: "17:00" }] : [],
     }));
   };
 
-    const handleSaveSchedule = async () => {
+  const updateInterval = (day: string, index: number, patch: Partial<Interval>) => {
+    setSchedule((prev) => ({
+      ...prev,
+      [day]: (prev[day] ?? []).map((iv, i) => (i === index ? { ...iv, ...patch } : iv)),
+    }));
+  };
+
+  const addInterval = (day: string) => {
+    setSchedule((prev) => {
+      const current = prev[day] ?? [];
+      const last = current[current.length - 1];
+      const next: Interval = last
+        ? { start: last.end, end: plusHour(last.end) }
+        : { start: "09:00", end: "17:00" };
+      return { ...prev, [day]: [...current, next] };
+    });
+  };
+
+  const removeInterval = (day: string, index: number) => {
+    setSchedule((prev) => ({
+      ...prev,
+      [day]: (prev[day] ?? []).filter((_, i) => i !== index),
+    }));
+  };
+
+  const handleSaveSchedule = async () => {
     if (!staff) return;
+
+    const problem = validateSchedule(schedule);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+
     setSavingSchedule(true);
     try {
       await apiFetch(`/business/staff/${staff.id}/availability`, {
@@ -134,11 +178,7 @@ export default function StaffDetails() {
 
       toast.success("Weekly hours saved.");
     } catch (err) {
-      toast.error(
-        err instanceof Error && err.message
-          ? err.message
-          : "Failed to save schedule."
-      );
+      toast.error(err instanceof Error && err.message ? err.message : "Failed to save schedule.");
     } finally {
       setSavingSchedule(false);
     }
@@ -271,25 +311,26 @@ export default function StaffDetails() {
             </button>
           </div>
 
-          {/* Section 2: Weekly Working Hours / Schedule */}
+          {/* Section 2: Weekly Working Hours / Schedule (split shifts) */}
           <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
               <h2 className="text-lg font-bold text-slate-900">Weekly Schedule</h2>
               <p className="mt-1 text-xs text-slate-500">
-                Configure the hours when customers can book this specific staff member.
+                Set the hours when customers can book this staff member. Add a second interval for a split shift or a break.
               </p>
 
               <div className="mt-6 divide-y divide-slate-100">
                 {DAYS_OF_WEEK.map((day) => {
-                  const conf = schedule[day] || { working: false, start: "09:00", end: "17:00" };
+                  const intervals = schedule[day] ?? [];
+                  const working = intervals.length > 0;
                   return (
-                    <div key={day} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                      <div className="flex items-center gap-3 w-28">
+                    <div key={day} className="flex flex-wrap items-start justify-between gap-3 py-3">
+                      <div className="flex w-28 items-center gap-3 pt-1">
                         <input
                           type="checkbox"
                           id={`work-${day}`}
-                          checked={conf.working}
-                          onChange={(e) => updateScheduleDay(day, { working: e.target.checked })}
+                          checked={working}
+                          onChange={(e) => toggleDay(day, e.target.checked)}
                           className="h-4 w-4 rounded border-slate-300 text-[#0EA5E9] focus:ring-[#0EA5E9]"
                         />
                         <label htmlFor={`work-${day}`} className="text-sm font-semibold text-slate-800">
@@ -297,24 +338,45 @@ export default function StaffDetails() {
                         </label>
                       </div>
 
-                      {conf.working ? (
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="time"
-                            value={conf.start}
-                            onChange={(e) => updateScheduleDay(day, { start: e.target.value })}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
-                          />
-                          <span className="text-xs text-slate-400">to</span>
-                          <input
-                            type="time"
-                            value={conf.end}
-                            onChange={(e) => updateScheduleDay(day, { end: e.target.value })}
-                            className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
-                          />
+                      {working ? (
+                        <div className="flex flex-col items-end gap-2">
+                          {intervals.map((iv, index) => (
+                            <div key={index} className="flex items-center gap-2">
+                              <input
+                                type="time"
+                                aria-label={`${day} interval ${index + 1} start`}
+                                value={iv.start}
+                                onChange={(e) => updateInterval(day, index, { start: e.target.value })}
+                                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
+                              />
+                              <span className="text-xs text-slate-400">to</span>
+                              <input
+                                type="time"
+                                aria-label={`${day} interval ${index + 1} end`}
+                                value={iv.end}
+                                onChange={(e) => updateInterval(day, index, { end: e.target.value })}
+                                className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
+                              />
+                              <button
+                                type="button"
+                                aria-label={`Remove ${day} interval ${index + 1}`}
+                                onClick={() => removeInterval(day, index)}
+                                className="rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-50 hover:text-red-600"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={() => addInterval(day)}
+                            className="text-xs font-semibold text-[#0EA5E9] hover:underline"
+                          >
+                            + Add interval
+                          </button>
                         </div>
                       ) : (
-                        <span className="text-xs font-medium text-slate-400 italic">Day Off</span>
+                        <span className="pt-1 text-xs font-medium italic text-slate-400">Day Off</span>
                       )}
                     </div>
                   );
