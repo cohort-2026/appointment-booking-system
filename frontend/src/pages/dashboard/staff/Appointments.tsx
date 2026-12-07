@@ -12,6 +12,12 @@ function formatDateTime(value: string) {
   }).format(new Date(value));
 }
 
+function formatBookingDate(value: string) {
+  return new Intl.DateTimeFormat("en-ZA", {
+    day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Johannesburg",
+  }).format(new Date(value));
+}
+
 export default function StaffAppointments() {
   const [appointments, setAppointments] = useState<StaffAppointment[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,6 +43,12 @@ export default function StaffAppointments() {
     void loadAppointments();
   }, [loadAppointments]);
 
+  useEffect(() => {
+    const refreshOnFocus = () => { void loadAppointments(); };
+    window.addEventListener("focus", refreshOnFocus);
+    return () => window.removeEventListener("focus", refreshOnFocus);
+  }, [loadAppointments]);
+
   const filtered = useMemo(() => {
     const now = Date.now();
     return appointments.filter((appointment) => {
@@ -44,6 +56,9 @@ export default function StaffAppointments() {
       return view === "UPCOMING"
         ? isActive && new Date(appointment.startsAt).getTime() >= now
         : !isActive || new Date(appointment.startsAt).getTime() < now;
+    }).sort((a, b) => {
+      const difference = new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime();
+      return view === "UPCOMING" ? difference : -difference;
     });
   }, [appointments, view]);
 
@@ -82,6 +97,8 @@ export default function StaffAppointments() {
                   <li key={appointment.id} className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
                     <div className="min-w-0">
                       <p className="font-semibold text-slate-900">{appointment.customerName}</p>
+                      {appointment.customerNotes && <p className="mt-1 text-xs text-amber-800">Client booking note · {formatBookingDate(appointment.startsAt)}: {appointment.customerNotes}</p>}
+                      {appointment.clientNotes.length > 0 && <p className="mt-1 text-xs text-amber-800">Private client note: {appointment.clientNotes.join(" · ")}</p>}
                       <p className="mt-1 text-sm text-slate-600">{appointment.service} · {appointment.durationMinutes} min</p>
                       <time className="mt-1 block text-xs text-slate-500">{formatDateTime(appointment.startsAt)}</time>
                     </div>
@@ -90,7 +107,9 @@ export default function StaffAppointments() {
                         {appointment.status.toLowerCase().replaceAll("_", " ")}
                       </span>
                       <AppointmentHistoryDrawer role="staff" id={appointment.id} startsAt={appointment.startsAt}
-                        title={`${appointment.service} · ${appointment.customerName}`} onSaved={status =>
+                        title={`${appointment.service} · ${appointment.customerName}`} customerNotes={appointment.customerNotes}
+                        details={{ customerName: appointment.customerName, service: appointment.service, durationMinutes: appointment.durationMinutes, status: appointment.status }}
+                        onSaved={status =>
                           setAppointments(current => current.map(item => item.id === appointment.id ? { ...item, status } : item))}
                       />
                     </div>

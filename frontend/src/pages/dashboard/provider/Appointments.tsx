@@ -17,6 +17,7 @@ type Appointment = {
   endsAt: string | null;
   status: "UPCOMING" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
   notes?: string;
+  customerNotes?: string | null;
 };
 
 const appointmentTabs = ["UPCOMING", "COMPLETED", "CANCELLED", "NO_SHOW"] as const;
@@ -150,6 +151,7 @@ export default function Appointments() {
                           <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
                             <Clock3 className="size-3.5" aria-hidden="true" /> {formatSast(apt.date)}
                           </p>
+                          {apt.customerNotes && <p className="mt-1 max-w-xl whitespace-pre-wrap text-xs text-amber-800">Customer booking note: {apt.customerNotes}</p>}
                         </div>
                       </div>
 
@@ -157,6 +159,7 @@ export default function Appointments() {
                         <span className="rounded-md bg-sky-100 px-2.5 py-1 text-xs font-semibold capitalize text-sky-700">{apt.status.toLowerCase().replaceAll("_", " ")}</span>
                         <AppointmentHistoryDrawer role="provider" id={apt.id} startsAt={apt.date}
                           title={`${apt.serviceName} · ${apt.customerName}`}
+                          customerNotes={apt.customerNotes}
                           onSaved={() => { setIsLoading(true); setRefreshKey(current => current + 1); }}
                         />
                       </div>

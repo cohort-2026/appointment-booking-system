@@ -16,9 +16,12 @@ export function ReviewForm({ appointmentId, onSuccess }: ReviewFormProps) {
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [loading, setLoading] = useState(false);
+  const commentLength = Array.from(comment).length;
+  const commentTooLong = commentLength > 500;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading || commentTooLong) return;
     setLoading(true);
     try {
       // Use the clean function instead of raw apiFetch
@@ -39,15 +42,21 @@ export function ReviewForm({ appointmentId, onSuccess }: ReviewFormProps) {
         <StarRating rating={rating} onRatingChange={setRating} />
       </div>
       <div>
-        <label className="text-sm font-medium text-slate-700 block mb-2">Comment (Optional)</label>
+        <label htmlFor="review-comment" className="text-sm font-medium text-slate-700 block mb-2">Comment (Optional)</label>
         <Textarea 
+          id="review-comment"
           placeholder="How was your visit?" 
           value={comment}
           onChange={(e) => setComment(e.target.value)}
           rows={4}
+          aria-describedby="review-comment-count"
+          aria-invalid={commentTooLong}
         />
+        <p id="review-comment-count" className="mt-1 text-sm text-slate-500">
+          {commentLength}/500 characters{commentTooLong ? " — shorten your comment before submitting." : ""}
+        </p>
       </div>
-      <Button type="submit" disabled={loading} className="w-full bg-sky-600 hover:bg-sky-700">
+      <Button type="submit" disabled={loading || commentTooLong} className="w-full bg-sky-600 hover:bg-sky-700">
         {loading ? "Submitting..." : "Submit Review"}
       </Button>
     </form>

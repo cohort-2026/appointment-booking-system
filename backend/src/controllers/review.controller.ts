@@ -11,14 +11,14 @@ export const createReview = async (req: AuthenticatedRequest, res: Response) => 
   if (!body || typeof body !== "object" || Array.isArray(body) ||
       !appointmentId || typeof rating !== "number" || !Number.isInteger(rating) || rating < 1 || rating > 5 ||
       (comment !== undefined && comment !== null &&
-        (typeof comment !== "string" || Array.from(comment).length > 1000))) {
-    return res.status(400).json({ success: false, message: "Provide an appointment, a rating from 1 to 5, and a comment of at most 1000 characters." });
+        (typeof comment !== "string" || Array.from(comment).length > 500))) {
+    return res.status(400).json({ success: false, message: "Provide an appointment, a rating from 1 to 5, and a comment of at most 500 characters." });
   }
 
   try {
     const appointment = await prisma.appointment.findFirst({
       where: { id: appointmentId, customerId: req.user!.userId },
-      select: { id: true, status: true, businessId: true, soleProviderId: true, staffId: true },
+      select: { id: true, status: true },
     });
     if (!appointment) return res.status(404).json({ success: false, message: "Appointment not found." });
     if (appointment.status !== "COMPLETED") {
@@ -28,10 +28,6 @@ export const createReview = async (req: AuthenticatedRequest, res: Response) => 
     const review = await prisma.review.create({
       data: {
         appointmentId: appointment.id,
-        customerId: req.user!.userId,
-        businessId: appointment.businessId,
-        soleProviderId: appointment.soleProviderId,
-        staffId: appointment.staffId,
         rating,
         comment: typeof comment === "string" ? comment.trim() || null : null,
       },

@@ -142,7 +142,7 @@ export function fetchProviderReviews(providerId: string) {
       createdAt: string;
       customer: { firstName: string; lastName: string | null };
     }>;
-    averageRating: string | null;
+    averageRating: number | null;
     totalReviews: number;
   }>(`/providers/${encodeURIComponent(providerId)}/reviews`);
 }

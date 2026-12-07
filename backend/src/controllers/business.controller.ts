@@ -1,3 +1,6 @@
+import { readStaffHours, replaceStaffHours, replaceBusinessHours, lockProviderSchedule, ScheduleError } from "../services/schedule.service.js";
+import { assertBusinessStaffIds, replaceServiceStaff } from "../services/team.service.js";
+import { isBookingWriteConflict } from "../services/booking.service.js";
 import { bookingDate, bookingMonthBounds, DAY_MS, parseBookingDate } from "../lib/time.js";
 import { MIN_RECOVERY_MINUTES } from "../lib/booking-buffer.js";
 import { bookedDurationMinutes, bookedPrice } from "../lib/booking-snapshot.js";
@@ -11,7 +14,7 @@ import {
   STAFF_INVITATION_TTL_MS,
 } from "../lib/staff-invitation.js";
 import { sendStaffInvitationEmail } from "../services/email.service.js";
-import { parseAvailabilityRules, parseServicePayload } from "../lib/phase1-validation.js";
+import { parseAvailabilityRules, parseStaffAvailabilityPayload, parseServicePayload, parseAssignmentIds } from "../lib/phase1-validation.js";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -23,10 +26,8 @@ async function getOwnedBusiness(userId: string) {
 }
 
 function parseStaffIds(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.some((id) => typeof id !== "string" || !id.trim())) {
-    return null;
-  }
-  return [...new Set(value.map((id) => (id as string).trim()))];
+  const parsed = parseAssignmentIds(value);
+  return parsed.ok ? parsed.data : null;
 }
 
 const DEFAULT_BUSINESS_HOURS = Array.from({ length: 7 }, (_, dayOfWeek) => ({
@@ -44,18 +45,11 @@ export const getBusinessAvailability = async (req: AuthenticatedRequest, res: Re
     }
 
     const savedHours = await prisma.businessAvailability.findMany({
-      where: { businessId: business.id },
-      orderBy: { dayOfWeek: "asc" },
+      where: { businessId: business.id }, orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }, { id: "asc" }],
     });
-    const hoursByDay = new Map(savedHours.map((hours) => [hours.dayOfWeek, hours]));
-    const availability = DEFAULT_BUSINESS_HOURS.map((defaults) => {
-      const saved = hoursByDay.get(defaults.dayOfWeek);
-      return saved ? {
-        dayOfWeek: saved.dayOfWeek,
-        startTime: saved.startTime,
-        endTime: saved.endTime,
-        active: saved.active,
-      } : defaults;
+    const availability = DEFAULT_BUSINESS_HOURS.flatMap(defaults => {
+      const rows = savedHours.filter(row => row.dayOfWeek === defaults.dayOfWeek);
+      return rows.length ? rows.map(({ dayOfWeek, startTime, endTime, active }) => ({ dayOfWeek, startTime, endTime, active })) : [defaults];
     });
 
     return res.status(200).json({ success: true, availability });
@@ -67,38 +61,15 @@ export const getBusinessAvailability = async (req: AuthenticatedRequest, res: Re
 
 export const replaceBusinessAvailability = async (req: AuthenticatedRequest, res: Response) => {
   const parsed = parseAvailabilityRules(req.body?.availability);
-  if (!parsed.ok) {
-    return res.status(400).json({ success: false, message: parsed.error });
-  }
-  const days = new Set(parsed.data.map((rule) => rule.dayOfWeek));
-  if (parsed.data.length !== 7 || days.size !== 7) {
-    return res.status(400).json({ success: false, message: "Provide exactly one availability rule for each day of the week" });
-  }
-
+  if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.error });
   try {
-    const business = await getOwnedBusiness(req.user!.userId);
-    if (!business) {
-      return res.status(404).json({ success: false, message: "Business profile not found" });
-    }
-
-    const availability = await prisma.$transaction(async (tx) => {
-      await tx.businessAvailability.deleteMany({ where: { businessId: business.id } });
-      await tx.businessAvailability.createMany({
-        data: parsed.data.map((rule) => ({
-          businessId: business.id,
-          ...rule,
-          updatedAt: new Date(),
-        })),
-      });
-      return tx.businessAvailability.findMany({
-        where: { businessId: business.id },
-        orderBy: { dayOfWeek: "asc" },
-      });
-    });
-
-    return res.status(200).json({ success: true, availability });
+    const availability = await replaceBusinessHours(req.user!.userId, parsed.data);
+    return res.json({ success: true, availability });
   } catch (error) {
-    console.error("Business availability update error:", error);
+    if (error instanceof ScheduleError) return res.status(error.status).json({ success: false, message: error.message,
+      ...(error.conflicts.length ? { conflicts: error.conflicts } : {}) });
+    if (isBookingWriteConflict(error)) return res.status(409).json({ success: false, message: "The schedule changed while saving. Refresh and try again." });
+    console.error("Business hours update failed");
     return res.status(500).json({ success: false, message: "Unable to save business availability" });
   }
 };
@@ -166,10 +137,8 @@ export const createBusinessService = async (req: AuthenticatedRequest, res: Resp
     }
 
     const service = await prisma.$transaction(async (tx) => {
-      if (staffIds.length > 0) {
-        const validStaff = await tx.businessStaff.count({ where: { businessId: business.id, id: { in: staffIds } } });
-        if (validStaff !== staffIds.length) throw new Error("INVALID_STAFF_ASSIGNMENT");
-      }
+      await lockProviderSchedule(tx, { kind: "business", id: business.id });
+      await assertBusinessStaffIds(tx, business.id, staffIds);
 
       return tx.service.create({
         data: {
@@ -183,16 +152,15 @@ export const createBusinessService = async (req: AuthenticatedRequest, res: Resp
           staffAssignments: { create: staffIds.map((staffId) => ({ staffId })) },
         },
       });
-    });
+    }, { isolationLevel: "Serializable", maxWait: 15_000, timeout: 20_000 });
 
     return res.status(201).json({
       success: true,
       service: { ...service, assignedStaffIds: staffIds },
     });
   } catch (error) {
-    if (error instanceof Error && error.message === "INVALID_STAFF_ASSIGNMENT") {
-      return res.status(400).json({ success: false, message: "One or more selected staff do not belong to this business" });
-    }
+    if (error instanceof ScheduleError) return res.status(error.status).json({ success: false, message: error.message });
+    if (isBookingWriteConflict(error)) return res.status(409).json({ success: false, message: "Staff or services changed while saving. Refresh and try again." });
     console.error("Business service creation error:", error);
     return res.status(500).json({ success: false, message: "Unable to create business service" });
   }
@@ -220,21 +188,14 @@ export const updateBusinessService = async (req: AuthenticatedRequest, res: Resp
     }
 
     const service = await prisma.$transaction(async (tx) => {
+      await lockProviderSchedule(tx, { kind: "business", id: business.id });
       const current = await tx.service.findFirst({
         where: { id: serviceId, businessId: business.id },
         select: { id: true, active: true, staffAssignments: { select: { id: true } } },
       });
       if (!current) return null;
 
-      if (staffIds.length > 0) {
-        const validStaff = await tx.businessStaff.count({ where: { businessId: business.id, id: { in: staffIds } } });
-        if (validStaff !== staffIds.length) throw new Error("INVALID_STAFF_ASSIGNMENT");
-      }
-
-      await tx.staffService.deleteMany({ where: { serviceId: current.id } });
-      if (staffIds.length > 0) {
-        await tx.staffService.createMany({ data: staffIds.map((staffId) => ({ staffId, serviceId: current.id })) });
-      }
+      await replaceServiceStaff(tx, business.id, current.id, staffIds);
 
       return tx.service.update({
         where: { id: current.id },
@@ -244,7 +205,7 @@ export const updateBusinessService = async (req: AuthenticatedRequest, res: Resp
         },
         include: { staffAssignments: { select: { staffId: true } } },
       });
-    });
+    }, { isolationLevel: "Serializable", maxWait: 15_000, timeout: 20_000 });
 
     if (!service) {
       return res.status(404).json({ success: false, message: "Business service not found" });
@@ -254,9 +215,9 @@ export const updateBusinessService = async (req: AuthenticatedRequest, res: Resp
       service: { ...service, assignedStaffIds: service.staffAssignments.map(({ staffId }) => staffId) },
     });
   } catch (error) {
-    if (error instanceof Error && error.message === "INVALID_STAFF_ASSIGNMENT") {
-      return res.status(400).json({ success: false, message: "One or more selected staff do not belong to this business" });
-    }
+    if (error instanceof ScheduleError) return res.status(error.status).json({ success: false, message: error.message,
+      ...(error.conflicts.length ? { conflicts: error.conflicts } : {}) });
+    if (isBookingWriteConflict(error)) return res.status(409).json({ success: false, message: "Staff, services or appointments changed while saving. Refresh and try again." });
     console.error("Business service update error:", error);
     return res.status(500).json({ success: false, message: "Unable to update business service" });
   }
@@ -273,20 +234,22 @@ export const setBusinessServiceActive = async (req: AuthenticatedRequest, res: R
     if (!business) {
       return res.status(404).json({ success: false, message: "Business profile not found" });
     }
-    const service = await prisma.service.findFirst({
-      where: { id: String(req.params.serviceId), businessId: business.id },
-      select: { id: true, staffAssignments: { select: { id: true } } },
-    });
-    if (!service) {
-      return res.status(404).json({ success: false, message: "Business service not found" });
-    }
-    if (active && service.staffAssignments.length === 0) {
-      return res.status(409).json({ success: false, message: "Assign at least one staff member before activating this service" });
-    }
-
-    const updated = await prisma.service.update({ where: { id: service.id }, data: { active } });
+    const updated = await prisma.$transaction(async tx => {
+      await lockProviderSchedule(tx, { kind: "business", id: business.id });
+      const service = await tx.service.findFirst({
+        where: { id: String(req.params.serviceId), businessId: business.id },
+        select: { id: true, staffAssignments: { select: { id: true } } },
+      });
+      if (!service) throw new ScheduleError("Business service not found", 404);
+      if (active && service.staffAssignments.length === 0) {
+        throw new ScheduleError("Assign at least one staff member before activating this service", 409);
+      }
+      return tx.service.update({ where: { id: service.id }, data: { active } });
+    }, { isolationLevel: "Serializable", maxWait: 15_000, timeout: 20_000 });
     return res.status(200).json({ success: true, service: updated });
   } catch (error) {
+    if (error instanceof ScheduleError) return res.status(error.status).json({ success: false, message: error.message });
+    if (isBookingWriteConflict(error)) return res.status(409).json({ success: false, message: "Staff or services changed while saving. Refresh and try again." });
     console.error("Business service activation error:", error);
     return res.status(500).json({ success: false, message: "Unable to change service status" });
   }
@@ -401,7 +364,7 @@ export const getBusinessStaff = async (req: AuthenticatedRequest, res: Response)
         where: { businessId: business.id },
         include: {
           user: { select: { firstName: true, lastName: true, email: true, phone: true } },
-          services: { include: { service: { select: { name: true } } } },
+          services: { orderBy: { serviceId: "asc" }, include: { service: { select: { id: true, name: true } } } },
           appointments: {
             where: { status: { not: "CANCELLED" }, scheduledStart: { gte: startOfToday, lt: startOfTomorrow } },
             select: { id: true },
@@ -426,10 +389,14 @@ export const getBusinessStaff = async (req: AuthenticatedRequest, res: Response)
         name: `${member.user.firstName} ${member.user.lastName ?? ""}`.trim(),
         email: member.user.email,
         phone: member.user.phone,
+        title: member.title,
         role: member.title ?? "Staff",
+        active: member.active,
+        inheritsBusinessSchedule: member.inheritsBusinessHours,
+        assignedServiceIds: member.services.map(({ service }) => service.id),
         assignedServices: member.services.map(({ service }) => service.name),
         appointmentsToday: member.appointments.length,
-        status: "Active",
+        status: member.active ? "Active" : "Inactive",
       })),
       ...invitations.map((invitation) => ({
         id: invitation.id,
@@ -437,6 +404,9 @@ export const getBusinessStaff = async (req: AuthenticatedRequest, res: Response)
         email: invitation.email,
         phone: invitation.phone,
         role: invitation.title ?? "Staff",
+        title: invitation.title,
+        active: false,
+        assignedServiceIds: invitation.serviceIds,
         assignedServices: [],
         appointmentsToday: 0,
         status: "Pending",
@@ -587,34 +557,6 @@ export const inviteBusinessStaff = async (req: AuthenticatedRequest, res: Respon
     }
     console.error("Business staff invitation error:", error);
     return res.status(500).json({ success: false, message: "Unable to invite this staff member" });
-  }
-};
-
-export const getBusinessStaffCalendar = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const staffId = typeof req.params.staffId === "string" ? req.params.staffId : "";
-    const staff = await prisma.businessStaff.findFirst({
-      where: { id: staffId, business: { ownerUserId: req.user!.userId } },
-      select: { id: true, availability: true, business: { select: { id: true, availability: true } } },
-    });
-    if (!staff) return res.status(404).json({ success: false, message: "Staff member not found" });
-    const { intersectAvailabilityWindows } = await import("../services/availability.service.js");
-    const availability = Array.from({ length: 7 }, (_, day) =>
-      intersectAvailabilityWindows(staff.business.availability, staff.availability, day)).flat();
-    const appointments = await prisma.appointment.findMany({
-      where: { businessId: staff.business.id, staffId: staff.id, status: { in: ["CONFIRMED", "RESCHEDULED"] } },
-      orderBy: { scheduledStart: "asc" },
-      include: { customer: { select: { firstName: true, lastName: true } }, service: { select: { name: true, durationMinutes: true } } },
-    });
-    return res.json({ success: true, availability, appointments: appointments.map(appointment => ({
-      id: appointment.id, date: appointment.scheduledStart,
-      endsAt: appointment.scheduledEnd ?? new Date(appointment.scheduledStart.getTime() + appointment.service.durationMinutes * 60_000),
-      customerName: `${appointment.customer.firstName} ${appointment.customer.lastName ?? ""}`.trim(),
-      serviceName: appointment.service.name, status: appointment.status,
-    })) });
-  } catch (error) {
-    console.error("Business staff calendar fetch error:", error);
-    return res.status(500).json({ success: false, message: "Unable to load staff calendar" });
   }
 };
 
@@ -800,5 +742,32 @@ export const getBusinessDashboard = async (req: AuthenticatedRequest, res: Respo
   } catch (error) {
     console.error("Business dashboard error:", error);
     return res.status(500).json({ success: false, message: "Something went wrong while loading the dashboard" });
+  }
+};
+
+
+export const getBusinessStaffAvailability = async (req: AuthenticatedRequest, res: Response) => {
+  const staffId = req.params.staffId;
+  if (typeof staffId !== "string" || !staffId) return res.status(400).json({ success: false, message: "A staff ID is required" });
+  try { return res.json({ success: true, ...await readStaffHours(req.user!.userId, staffId) }); }
+  catch (error) {
+    if (error instanceof ScheduleError) return res.status(error.status).json({ success: false, message: error.message });
+    console.error("Staff hours fetch failed");
+    return res.status(500).json({ success: false, message: "Unable to load staff availability" });
+  }
+};
+
+export const replaceBusinessStaffAvailability = async (req: AuthenticatedRequest, res: Response) => {
+  const staffId = req.params.staffId;
+  if (typeof staffId !== "string" || !staffId) return res.status(400).json({ success: false, message: "A staff ID is required" });
+  const parsed = parseStaffAvailabilityPayload(req.body);
+  if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.error });
+  try { return res.json({ success: true, ...await replaceStaffHours(req.user!.userId, parsed.data, staffId) }); }
+  catch (error) {
+    if (error instanceof ScheduleError) return res.status(error.status).json({ success: false, message: error.message,
+      ...(error.conflicts.length ? { conflicts: error.conflicts } : {}) });
+    if (isBookingWriteConflict(error)) return res.status(409).json({ success: false, message: "The schedule changed while saving. Refresh and try again." });
+    console.error("Staff hours update failed");
+    return res.status(500).json({ success: false, message: "Unable to save staff availability" });
   }
 };

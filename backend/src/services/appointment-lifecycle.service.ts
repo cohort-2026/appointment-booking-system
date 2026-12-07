@@ -17,6 +17,7 @@ export const customerAppointmentInclude = {
     select: {
       id: true, type: true, actor: true, actorUser: { select: { firstName: true, lastName: true } }, createdAt: true, oldStatus: true, newStatus: true,
       oldScheduledStart: true, newScheduledStart: true, oldScheduledEnd: true, newScheduledEnd: true, reason: true,
+      oldStaffId: true, newStaffId: true,
     },
   },
 } satisfies Prisma.AppointmentInclude;
@@ -49,7 +50,14 @@ export function customerChangePolicy(appointment: CustomerChangeAppointment, now
 
 export type StaffStatus = "CANCELLED" | "COMPLETED" | "NO_SHOW";
 type Transition = { type: StaffStatus; reason: string | null } |
-  { type: "RESCHEDULED"; startsAt: Date; endsAt: Date };
+  { type: "RESCHEDULED"; startsAt: Date; endsAt: Date; staffId?: string };
+
+/** Briefing pp. 5/22: operational owners can move future active visits inside the customer cutoff. */
+export function ownerReschedulePolicy(appointment: { status: AppointmentStatus; scheduledStart: Date }, now = new Date()) {
+  const rescheduleBlockReason = !ACTIVE_APPOINTMENT_STATUSES.includes(appointment.status) ? "This appointment is closed."
+    : appointment.scheduledStart <= now ? "This appointment has already started." : null;
+  return { canReschedule: rescheduleBlockReason === null, rescheduleBlockReason };
+}
 
 export function allowedStaffStatuses(
   appointment: { status: AppointmentStatus; scheduledStart: Date },
@@ -58,14 +66,8 @@ export function allowedStaffStatuses(
 ): StaffStatus[] {
   if (!ACTIVE_APPOINTMENT_STATUSES.includes(appointment.status)) return [];
 
-  // --- TEMPORARY TESTING OVERRIDE ---
-  // Bypasses the time check so you can complete future appointments to test reviews.
-  // REMEMBER TO RESTORE THE ORIGINAL LOGIC BEFORE THE DEMO.
-  return ["COMPLETED", "NO_SHOW", "CANCELLED"]; 
-  
-  // ORIGINAL LOGIC (Uncomment this before your final demo):
-  // if (appointment.scheduledStart <= now) return ["COMPLETED", "NO_SHOW"];
-  // return actor === "STAFF" ? [] : ["CANCELLED"];
+  if (appointment.scheduledStart <= now) return ["COMPLETED", "NO_SHOW"];
+  return actor === "STAFF" ? [] : ["CANCELLED"];
 }
 
 export async function saveAppointmentTransition(
@@ -84,13 +86,16 @@ export async function saveAppointmentTransition(
   }
 
   const moved = change.type === "RESCHEDULED";
+  if (moved && appointment.scheduledStart <= now) throw new BookingError("This appointment has already started.", 422);
   const reason = moved ? null : change.reason;
   const scheduledStart = moved ? change.startsAt : appointment.scheduledStart;
   const scheduledEnd = moved ? change.endsAt : appointment.scheduledEnd;
+  const staffId = moved && change.staffId !== undefined ? change.staffId : appointment.staffId;
   const fields = change.type === "CANCELLED"
     ? { cancelledAt: now, cancelledBy: actor.role, cancellationReason: reason }
     : moved ? {
-      scheduledStart, scheduledEnd, rescheduleCount: { increment: 1 }, reminderSentAt: null,
+      scheduledStart, scheduledEnd, staffId, rescheduleCount: { increment: 1 },
+      reminderSentAt: +scheduledStart === +appointment.scheduledStart ? appointment.reminderSentAt : null,
       priceAtBooking: bookedPrice(appointment),
     } : {};
   const eventId = randomUUID();
@@ -103,6 +108,7 @@ export async function saveAppointmentTransition(
         oldStatus: appointment.status, newStatus: change.type,
         oldScheduledStart: appointment.scheduledStart, oldScheduledEnd: appointment.scheduledEnd,
         newScheduledStart: scheduledStart, newScheduledEnd: scheduledEnd,
+        oldStaffId: appointment.staffId, newStaffId: staffId,
       } },
     },
     include: customerAppointmentInclude,

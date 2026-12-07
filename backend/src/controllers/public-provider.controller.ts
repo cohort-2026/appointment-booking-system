@@ -33,12 +33,20 @@ function initials(name: string): string {
   return name.trim().split(/\s+/).slice(0, 2).map((part) => part[0] ?? "").join("").toUpperCase();
 }
 
-// Helper to calculate average rating
-function calculateRating(reviews: { rating: number }[]) {
+type ReviewedAppointment = { review: { rating: number } | null };
+
+// Provider ownership is stored on the appointment, not duplicated on Review.
+const publicReviewAppointments = {
+  where: { review: { is: { hidden: false } } },
+  select: { review: { select: { rating: true } } },
+} as const;
+
+function calculateRating(appointments: ReviewedAppointment[]) {
+  const reviews = appointments.flatMap(({ review }) => review ? [review] : []);
   if (reviews.length === 0) return { averageRating: null, reviewCount: 0 };
-  const total = reviews.reduce((sum, r) => sum + r.rating, 0);
+  const total = reviews.reduce((sum, review) => sum + review.rating, 0);
   return {
-    averageRating: (total / reviews.length).toFixed(1),
+    averageRating: Number((total / reviews.length).toFixed(1)),
     reviewCount: reviews.length,
   };
 }
@@ -51,10 +59,10 @@ function normalizeSoleProvider(provider: {
   city: string | null;
   availability: AvailabilityWindow[];
   services: Array<{ id: string; name: string; description: string | null; durationMinutes: number; expectedPrice: unknown }>;
-  reviews: { rating: number }[]; // <-- ADDED
+  appointments: ReviewedAppointment[];
 }) {
   const name = provider.displayName;
-  const ratingInfo = calculateRating(provider.reviews); // <-- ADDED
+  const ratingInfo = calculateRating(provider.appointments);
 
   return {
     id: `sole:${provider.id}`,
@@ -66,8 +74,8 @@ function normalizeSoleProvider(provider: {
     hours: formatPublicHours(provider.availability),
     initials: initials(name),
     status: isCurrentlyOpen(provider.availability) ? "Open" as const : "Closed" as const,
-    averageRating: ratingInfo.averageRating, // <-- ADDED
-    reviewCount: ratingInfo.reviewCount,     // <-- ADDED
+    averageRating: ratingInfo.averageRating,
+    reviewCount: ratingInfo.reviewCount,
     services: provider.services.map((service) => ({
       id: service.id,
       name: service.name,
@@ -92,15 +100,15 @@ function normalizeBusiness(business: {
     durationMinutes: number;
     expectedPrice: unknown;
     active: boolean;
-    staffAssignments: Array<{ staff: { user: { isVerified: boolean } } }>;
+    staffAssignments: Array<{ staff: { active: boolean; user: { isVerified: boolean } } }>;
   }>;
-  reviews: { rating: number }[]; // <-- ADDED
+  appointments: ReviewedAppointment[];
 }) {
   const name = capitalizeBusinessName(business.name);
-  const ratingInfo = calculateRating(business.reviews); // <-- ADDED
-  
+  const ratingInfo = calculateRating(business.appointments);
+
   const services = business.services.map((service) => {
-    const assigned = service.staffAssignments.some((assignment) => assignment.staff.user.isVerified);
+    const assigned = service.staffAssignments.some((assignment) => assignment.staff.active && assignment.staff.user.isVerified);
     return {
       id: service.id,
       name: service.name,
@@ -122,15 +130,15 @@ function normalizeBusiness(business: {
     hours: formatPublicHours(business.availability),
     initials: initials(name),
     status: isCurrentlyOpen(business.availability) ? "Open" as const : "Closed" as const,
-    averageRating: ratingInfo.averageRating, // <-- ADDED
-    reviewCount: ratingInfo.reviewCount,     // <-- ADDED
+    averageRating: ratingInfo.averageRating,
+    reviewCount: ratingInfo.reviewCount,
     services,
   };
 }
 
 const publicBusinessInclude = {
   availability: { select: { dayOfWeek: true, startTime: true, endTime: true, active: true } },
-  reviews: { select: { rating: true } }, // <-- ADDED FOR BUSINESS
+  appointments: publicReviewAppointments,
   services: {
     orderBy: { createdAt: "asc" },
     include: {
@@ -138,6 +146,7 @@ const publicBusinessInclude = {
         include: {
           staff: {
             select: {
+              active: true,
               user: { select: { isVerified: true } },
             },
           },
@@ -162,7 +171,7 @@ export const getPublicProviders = async (_req: PublicRequest, res: PublicRespons
           bio: true,
           city: true,
           availability: { select: { dayOfWeek: true, startTime: true, endTime: true, active: true } },
-          reviews: { select: { rating: true } }, // <-- ADDED FOR SOLE PROVIDER
+          appointments: publicReviewAppointments,
           services: {
             where: { active: true },
             orderBy: { createdAt: "asc" },
@@ -212,7 +221,7 @@ export const getPublicProvider = async (req: PublicRequest, res: PublicResponse)
           bio: true,
           city: true,
           availability: { select: { dayOfWeek: true, startTime: true, endTime: true, active: true } },
-          reviews: { select: { rating: true } }, // <-- ADDED
+          appointments: publicReviewAppointments,
           services: {
             where: { active: true },
             orderBy: { createdAt: "asc" },
@@ -239,34 +248,49 @@ export const getPublicProvider = async (req: PublicRequest, res: PublicResponse)
   }
 };
 
-// --- NEW ENDPOINT: Fetch Reviews for a Provider ---
 export const getPublicProviderReviews = async (req: PublicRequest, res: PublicResponse) => {
   const providerId = typeof req.params.id === "string" ? req.params.id : "";
   const separator = providerId.indexOf(":");
   const kind = providerId.slice(0, separator);
   const id = providerId.slice(separator + 1);
-  
+
   if (!id || (kind !== "sole" && kind !== "business")) {
     return res.status(404).json({ success: false, message: "Provider not found" });
   }
 
   try {
-    const reviews = await prisma.review.findMany({
-      where: kind === "sole" ? { soleProviderId: id } : { businessId: id },
-      include: {
-        customer: { select: { firstName: true, lastName: true } },
+    const provider = kind === "sole"
+      ? await prisma.soleProvider.findFirst({
+        where: { id, user: { isVerified: true }, services: { some: { active: true } } },
+        select: { id: true },
+      })
+      : await prisma.business.findFirst({
+        where: { id, owner: { isVerified: true } },
+        select: { id: true },
+      });
+    if (!provider) return res.status(404).json({ success: false, message: "Provider not found" });
+
+    const savedReviews = await prisma.review.findMany({
+      where: {
+        hidden: false,
+        appointment: kind === "sole" ? { soleProviderId: id } : { businessId: id },
       },
-      orderBy: { createdAt: "desc" },
+      select: {
+        id: true, rating: true, comment: true, createdAt: true,
+        appointment: { select: { customer: { select: { firstName: true, lastName: true } } } },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
+    const reviews = savedReviews.map(({ appointment, ...review }) => ({
+      ...review, customer: appointment.customer,
+    }));
+    const { averageRating, reviewCount } = calculateRating(savedReviews.map(review => ({ review })));
 
-    const totalRating = reviews.reduce((sum: any, r: { rating: any; }) => sum + r.rating, 0);
-    const averageRating = reviews.length > 0 ? (totalRating / reviews.length).toFixed(1) : null;
-
-    return res.json({ 
-      success: true, 
-      reviews, 
-      averageRating, 
-      totalReviews: reviews.length 
+    return res.json({
+      success: true,
+      reviews,
+      averageRating,
+      totalReviews: reviewCount,
     });
   } catch (error) {
     console.error("Fetch public reviews error:", error);

@@ -1,4 +1,5 @@
 import { MIN_RECOVERY_MINUTES } from "./booking-buffer.js";
+import { DAY_MS, parseBookingDate } from "./time.js";
 
 export interface ServicePayload {
   name?: string;
@@ -156,4 +157,180 @@ export function parseAvailabilityRules(input: unknown): ValidationResult<Availab
   }
 
   return { ok: true, data: rules };
+}
+
+export interface StaffAvailabilityPayload {
+  inheritsBusinessHours: boolean;
+  availability: AvailabilityRulePayload[];
+}
+
+/** Preserve the existing availability array, adding explicit inheritance. */
+export function parseStaffAvailabilityPayload(input: unknown): ValidationResult<StaffAvailabilityPayload> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "An availability object is required" };
+  const body = input as Record<string, unknown>;
+  if (Object.keys(body).some(key => key !== "availability" && key !== "inheritsBusinessSchedule")) {
+    return { ok: false, error: "Unsupported staff availability field" };
+  }
+  // Existing staff UI uses an unflagged empty array for "Use business hours".
+  // New clients send the flag to distinguish this from explicitly closed hours.
+  const inherits = body.inheritsBusinessSchedule === undefined
+    ? Array.isArray(body.availability) && body.availability.length === 0
+    : body.inheritsBusinessSchedule;
+  if (typeof inherits !== "boolean") return { ok: false, error: "inheritsBusinessSchedule must be a boolean" };
+  const parsed = parseAvailabilityRules(inherits && body.availability === undefined ? [] : body.availability);
+  if (!parsed.ok) return parsed;
+  if (inherits && parsed.data.length !== 0) return { ok: false, error: "Inherited hours cannot include an explicit schedule" };
+  return { ok: true, data: { inheritsBusinessHours: inherits, availability: parsed.data } };
+}
+
+export interface StaffManagementPayload {
+  title?: string | null;
+  active?: boolean;
+}
+
+export function parseStaffManagementPayload(input: unknown): ValidationResult<StaffManagementPayload> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "A staff object is required" };
+  const body = input as Record<string, unknown>;
+  const fields = Object.keys(body);
+  if (!fields.length || fields.some(key => key !== "title" && key !== "active")) {
+    return { ok: false, error: "Provide title and/or active only" };
+  }
+  const data: StaffManagementPayload = {};
+  if (Object.hasOwn(body, "title")) {
+    if (body.title !== null && (typeof body.title !== "string" || body.title.trim().length > 80)) {
+      return { ok: false, error: "Staff title must be at most 80 characters or null" };
+    }
+    data.title = typeof body.title === "string" ? body.title.trim() || null : null;
+  }
+  if (Object.hasOwn(body, "active")) {
+    if (typeof body.active !== "boolean") return { ok: false, error: "Staff active must be a boolean" };
+    data.active = body.active;
+  }
+  return { ok: true, data };
+}
+
+/** Bounded, unique identifiers; ownership is checked by the domain service. */
+export function parseAssignmentIds(input: unknown): ValidationResult<string[]> {
+  if (!Array.isArray(input) || input.length > 100 || input.some(id =>
+    typeof id !== "string" || !id.trim() || id.trim().length > 100)) {
+    return { ok: false, error: "Assignments must be an array of at most 100 nonempty IDs" };
+  }
+  const ids = input.map(id => (id as string).trim());
+  if (new Set(ids).size !== ids.length) return { ok: false, error: "Assignment IDs must be unique" };
+  return { ok: true, data: ids };
+}
+
+export function parseStaffServicesPayload(input: unknown): ValidationResult<string[]> {
+  if (!input || typeof input !== "object" || Array.isArray(input) ||
+      Object.keys(input).some(key => key !== "serviceIds")) {
+    return { ok: false, error: "Provide serviceIds only" };
+  }
+  return parseAssignmentIds((input as Record<string, unknown>).serviceIds);
+}
+
+export const MAX_SCHEDULE_RANGE_DAYS = 366;
+export interface ScheduleRange { from: Date; to: Date }
+export interface TimeOffPayload { startsAt: Date; endsAt: Date; reason: string | null }
+
+/** Require a real calendar date, seconds and an explicit timezone; never roll dates over. */
+export function parseScheduleInstant(input: unknown): Date | null {
+  if (typeof input !== "string") return null;
+  const match = /^(\d{4}-\d{2}-\d{2})T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)$/i.exec(input);
+  if (!match || !parseBookingDate(match[1]!)) return null;
+  const date = new Date(input);
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+export function validScheduleRange(from: Date, to: Date): boolean {
+  return Number.isFinite(from.getTime()) && Number.isFinite(to.getTime()) &&
+    to > from && +to - +from <= MAX_SCHEDULE_RANGE_DAYS * DAY_MS;
+}
+
+export function parseTimeOffPayload(input: unknown): ValidationResult<TimeOffPayload> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "A time-off object is required" };
+  const body = input as Record<string, unknown>;
+  if (Object.keys(body).some(key => !["startsAt", "endsAt", "reason"].includes(key))) {
+    return { ok: false, error: "Provide startsAt, endsAt and optional reason only" };
+  }
+  const startsAt = parseScheduleInstant(body.startsAt), endsAt = parseScheduleInstant(body.endsAt);
+  if (!startsAt || !endsAt || !validScheduleRange(startsAt, endsAt)) {
+    return { ok: false, error: "Use offset timestamps with seconds; time off must end after it starts and span at most 366 days" };
+  }
+  if (body.reason !== undefined && body.reason !== null &&
+      (typeof body.reason !== "string" || body.reason.trim().length > 500)) {
+    return { ok: false, error: "Reason must be text of at most 500 characters or null" };
+  }
+  return { ok: true, data: { startsAt, endsAt, reason: typeof body.reason === "string" ? body.reason.trim() || null : null } };
+}
+
+export function parseTimeOffRange(input: unknown): ValidationResult<ScheduleRange> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "Provide from and to" };
+  const query = input as Record<string, unknown>;
+  if (Object.keys(query).some(key => key !== "from" && key !== "to")) return { ok: false, error: "Provide from and to only" };
+  const from = parseScheduleInstant(query.from), to = parseScheduleInstant(query.to);
+  if (!from || !to || !validScheduleRange(from, to)) {
+    return { ok: false, error: "Use offset timestamps with seconds; range must end after it starts and span at most 366 days" };
+  }
+  return { ok: true, data: { from, to } };
+}
+
+export const MAX_CALENDAR_RANGE_DAYS = 62;
+export interface CalendarQuery extends ScheduleRange { staffId?: string }
+
+export function parseCalendarQuery(input: unknown, allowStaff = false): ValidationResult<CalendarQuery> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "Provide from and to" };
+  const query = input as Record<string, unknown>;
+  if (Object.keys(query).some(key => key !== "from" && key !== "to" && !(allowStaff && key === "staffId"))) {
+    return { ok: false, error: "Unsupported calendar query field" };
+  }
+  const parsed = parseTimeOffRange({ from: query.from, to: query.to });
+  if (!parsed.ok) return parsed;
+  if (+parsed.data.to - +parsed.data.from > MAX_CALENDAR_RANGE_DAYS * DAY_MS) {
+    return { ok: false, error: "Calendar ranges must span at most 62 days" };
+  }
+  if (query.staffId !== undefined &&
+      (typeof query.staffId !== "string" || !query.staffId.trim() || query.staffId.length > 100)) {
+    return { ok: false, error: "Choose one valid staff ID" };
+  }
+  return { ok: true, data: { ...parsed.data,
+    ...(typeof query.staffId === "string" ? { staffId: query.staffId.trim() } : {}) } };
+}
+
+export interface OwnerMovePayload {
+  startsAt: Date;
+  expectedRescheduleCount: number;
+  notifyCustomer: boolean;
+  staffId?: string;
+}
+export interface OwnerMoveQuery { date: string; staffId?: string }
+
+export function parseOwnerMovePayload(input: unknown, allowStaff: boolean): ValidationResult<OwnerMovePayload> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "An appointment move object is required" };
+  const body = input as Record<string, unknown>;
+  if (Object.keys(body).some(key => !["startsAt", "expectedRescheduleCount", "notifyCustomer", ...(allowStaff ? ["staffId"] : [])].includes(key))) {
+    return { ok: false, error: "Unsupported appointment move field" };
+  }
+  const startsAt = parseScheduleInstant(body.startsAt);
+  if (!startsAt) return { ok: false, error: "Choose a real appointment timestamp with seconds and an offset" };
+  if (!Number.isInteger(body.expectedRescheduleCount) || (body.expectedRescheduleCount as number) < 0 ||
+      (body.expectedRescheduleCount as number) > 2_147_483_647) {
+    return { ok: false, error: "Send expectedRescheduleCount from the latest appointment response" };
+  }
+  if (body.notifyCustomer !== undefined && typeof body.notifyCustomer !== "boolean") return { ok: false, error: "notifyCustomer must be a boolean" };
+  if (body.staffId !== undefined && (typeof body.staffId !== "string" || !body.staffId.trim() || body.staffId.length > 100)) {
+    return { ok: false, error: "Choose a valid staff ID" };
+  }
+  return { ok: true, data: { startsAt, expectedRescheduleCount: body.expectedRescheduleCount as number,
+    notifyCustomer: body.notifyCustomer !== false, ...(typeof body.staffId === "string" ? { staffId: body.staffId.trim() } : {}) } };
+}
+
+export function parseOwnerMoveQuery(input: unknown, allowStaff: boolean): ValidationResult<OwnerMoveQuery> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "Choose a date" };
+  const query = input as Record<string, unknown>;
+  if (Object.keys(query).some(key => key !== "date" && !(allowStaff && key === "staffId"))) return { ok: false, error: "Unsupported replacement-options field" };
+  if (typeof query.date !== "string" || !parseBookingDate(query.date)) return { ok: false, error: "Choose a real date in YYYY-MM-DD format" };
+  if (query.staffId !== undefined && (typeof query.staffId !== "string" || !query.staffId.trim() || query.staffId.length > 100)) {
+    return { ok: false, error: "Choose one valid staff ID" };
+  }
+  return { ok: true, data: { date: query.date, ...(typeof query.staffId === "string" ? { staffId: query.staffId.trim() } : {}) } };
 }
