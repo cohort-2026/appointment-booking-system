@@ -571,6 +571,7 @@ export const getProviderAppointments = async (req: AuthenticatedRequest, res: Re
       date: appointment.scheduledStart,
       endsAt: appointment.scheduledEnd ?? new Date(appointment.scheduledStart.getTime() + appointment.service.durationMinutes * 60_000),
       status: ["CONFIRMED", "RESCHEDULED"].includes(appointment.status) ? "UPCOMING" : appointment.status,
+      customerNotes: appointment.customerNotes,
     })));
   } catch (error) {
     console.error("Provider appointments fetch failed:", error);

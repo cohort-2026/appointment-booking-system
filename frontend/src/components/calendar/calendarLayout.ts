@@ -5,6 +5,7 @@ export type CalendarAppointment = {
   date: string;
   endsAt?: string | null;
   status: string;
+  customerNotes?: string | null;
 };
 
 export type CalendarBlock = {

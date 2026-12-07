@@ -25,7 +25,8 @@ function appointmentSummary(appointment: {
   scheduledStart: Date;
   scheduledEnd: Date | null;
   status: string;
-  customer: { firstName: string; lastName: string | null };
+  customerNotes: string | null;
+  customer: { firstName: string; lastName: string | null; privateClientNotes?: Array<{ body: string }> };
   service: { name: string; durationMinutes: number };
 }) {
   return {
@@ -33,6 +34,8 @@ function appointmentSummary(appointment: {
     startsAt: appointment.scheduledStart,
     status: appointment.status,
     customerName: `${appointment.customer.firstName} ${appointment.customer.lastName ?? ""}`.trim(),
+    customerNotes: appointment.customerNotes,
+    clientNotes: appointment.customer.privateClientNotes?.map((note) => note.body) ?? [],
     service: appointment.service.name,
     durationMinutes: bookedDurationMinutes(appointment),
   };
@@ -55,12 +58,13 @@ export const getStaffDashboard = async (req: AuthenticatedRequest, res: Response
       prisma.appointment.findMany({
         where: {
           staffId: staff.id,
-          scheduledStart: { gte: startOfToday, lt: startOfTomorrow },
+          scheduledStart: { gte: now },
           status: { in: ["CONFIRMED", "RESCHEDULED"] },
         },
         orderBy: { scheduledStart: "asc" },
+        take: 10,
         include: {
-          customer: { select: { firstName: true, lastName: true } },
+          customer: { select: { firstName: true, lastName: true, privateClientNotes: { where: { businessId: staff.businessId }, orderBy: { createdAt: "desc" }, select: { body: true } } } },
           service: { select: { name: true, durationMinutes: true } },
         },
       }),
@@ -76,7 +80,7 @@ export const getStaffDashboard = async (req: AuthenticatedRequest, res: Response
         lastName: staff.user.lastName,
       },
       stats: { todayAppointments, upcomingAppointments, completedAppointments, cancelledAppointments },
-      todayAppointments: appointments.map(appointmentSummary),
+      appointments: appointments.map(appointmentSummary),
     });
   } catch (error) {
     console.error("Staff dashboard fetch error:", error);
@@ -88,16 +92,16 @@ export const getStaffAppointments = async (req: AuthenticatedRequest, res: Respo
   try {
     const staff = await prisma.businessStaff.findUnique({
       where: { userId: req.user!.userId },
-      select: { id: true },
+      select: { id: true, businessId: true },
     });
     if (!staff) return res.status(404).json({ success: false, message: "Staff profile not found" });
 
     const appointments = await prisma.appointment.findMany({
       where: { staffId: staff.id },
-      orderBy: { scheduledStart: "asc" },
+      orderBy: { scheduledStart: "desc" },
       take: 300,
       include: {
-        customer: { select: { firstName: true, lastName: true } },
+        customer: { select: { firstName: true, lastName: true, privateClientNotes: { where: { businessId: staff.businessId }, orderBy: { createdAt: "desc" }, select: { body: true } } } },
         service: { select: { name: true, durationMinutes: true } },
       },
     });

@@ -7,8 +7,10 @@ export type StaffAppointment = {
   startsAt: string;
   status: StaffAppointmentStatus;
   customerName: string;
+  customerNotes: string | null;
   service: string;
   durationMinutes: number;
+  clientNotes: string[];
 };
 
 export type StaffAvailabilityRule = {
@@ -38,7 +40,7 @@ export type StaffDashboardResponse = {
     completedAppointments: number;
     cancelledAppointments: number;
   };
-  todayAppointments: StaffAppointment[];
+  appointments: StaffAppointment[];
 };
 
 export function fetchStaffDashboard() {

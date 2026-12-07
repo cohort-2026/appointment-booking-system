@@ -50,6 +50,9 @@ import PackageCheckout from "../pages/dashboard/business/PackageCheckout";
 import PackageSuccess from "../pages/dashboard/business/PackageSuccess";
 import BusinessProfilePage from "../pages/dashboard/business/Profile";
 import BusinessAnalytics from "../pages/dashboard/business/Analytics";
+import BusinessClients from "../pages/dashboard/business/Clients";
+import ProviderAnalytics from "../pages/dashboard/provider/Analytics";
+import ProviderClients from "../pages/dashboard/provider/Clients";
 
 // Other dashboards
 import StaffOverview from "../pages/dashboard/staff/Overview";
@@ -119,6 +122,7 @@ export default function AppRoutes() {
         <Route path="staff/:id" element={<StaffDetails />} />
         <Route path="appointments" element={<BusinessAppointments />} />
         <Route path="analytics" element={<BusinessAnalytics />} />
+        <Route path="clients" element={<BusinessClients />} />
         <Route path="package" element={<BusinessPackage />} />
         <Route path="package/plans" element={<UpgradePlans />} />
         <Route path="package/checkout" element={<PackageCheckout />} />
@@ -140,6 +144,8 @@ export default function AppRoutes() {
         <Route index element={<ProviderDashboard />} />
         <Route path="services" element={<Services />} />
         <Route path="appointments" element={<Appointments />} />
+        <Route path="analytics" element={<ProviderAnalytics />} />
+        <Route path="clients" element={<ProviderClients />} />
         <Route path="availability" element={<Availability />} />
         <Route path="availability/edit" element={<Availability editMode />} />
         <Route path="profile" element={<ProviderProfilePage />} />
