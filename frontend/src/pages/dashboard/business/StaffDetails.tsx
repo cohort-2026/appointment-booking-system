@@ -54,6 +54,8 @@ export default function StaffDetails() {
   const [fetching, setFetching] = useState(true);
   const [savingServices, setSavingServices] = useState(false);
   const [savingSchedule, setSavingSchedule] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!user) return;
@@ -64,50 +66,28 @@ export default function StaffDetails() {
     }
 
     const loadData = async () => {
+      setFetching(true);
+      setLoadError(null);
       try {
-        // Load business services for qualification checklist
-        const svcRes = await apiFetch<{ success: boolean; services: ServiceItem[] }>(
-          "/business/services"
-        ).catch(() => ({
-          success: true,
-          services: [
-            { id: "svc-1", name: "Standard Haircut", durationMinutes: 30, expectedPrice: 180, active: true },
-            { id: "svc-2", name: "Beard Sculpt & Trim", durationMinutes: 20, expectedPrice: 100, active: true },
-            { id: "svc-3", name: "Haircut & Beard Combo", durationMinutes: 50, expectedPrice: 250, active: true },
-          ],
-        }));
+        const [svcRes, staffRes] = await Promise.all([
+          apiFetch<{ success: boolean; services: ServiceItem[] }>("/business/services"),
+          apiFetch<{ success: boolean; staff: StaffMemberDetails }>(`/business/staff/${id}`),
+        ]);
 
-        setAllServices(svcRes.services || []);
-
-        // Load specific staff member details
-        const staffRes = await apiFetch<{ success: boolean; staff: StaffMemberDetails }>(
-          `/business/staff/${id}`
-        ).catch(() => ({
-          success: true,
-          staff: {
-            id: id || "staff-1",
-            name: "Dr. Rachel Green",
-            email: "rachel@apexwellness.co.za",
-            phone: "+27 82 111 2233",
-            role: "Lead Chiropractor",
-            status: "Active" as const,
-            assignedServiceIds: ["svc-1", "svc-3"],
-            schedule: DEFAULT_SCHEDULE,
-          },
-        }));
-
+        setAllServices(svcRes.services ?? []);
         setStaff(staffRes.staff);
-        setAssignedIds(staffRes.staff.assignedServiceIds || []);
-        setSchedule(staffRes.staff.schedule || DEFAULT_SCHEDULE);
+        setAssignedIds(staffRes.staff.assignedServiceIds ?? []);
+        setSchedule(staffRes.staff.schedule ?? DEFAULT_SCHEDULE);
       } catch (err) {
         console.error("Staff details fetch error:", err);
+        setLoadError("We couldn't load this staff profile. Please try again.");
       } finally {
         setFetching(false);
       }
     };
 
     void loadData();
-  }, [id, user, navigate]);
+  }, [id, user, navigate, reloadKey]);
 
   const toggleService = (serviceId: string) => {
     setAssignedIds((prev) =>
@@ -115,18 +95,22 @@ export default function StaffDetails() {
     );
   };
 
-  const handleSaveServices = async () => {
+   const handleSaveServices = async () => {
     if (!staff) return;
     setSavingServices(true);
     try {
       await apiFetch(`/business/staff/${staff.id}/services`, {
         method: "PUT",
         body: JSON.stringify({ serviceIds: assignedIds }),
-      }).catch(() => {});
+      });
 
       toast.success("Service assignments updated. Customers can now book these services.");
-    } catch {
-      toast.error("Could not update service assignments.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error && err.message
+          ? err.message
+          : "Could not update service assignments."
+      );
     } finally {
       setSavingServices(false);
     }
@@ -139,25 +123,41 @@ export default function StaffDetails() {
     }));
   };
 
-  const handleSaveSchedule = async () => {
+    const handleSaveSchedule = async () => {
     if (!staff) return;
     setSavingSchedule(true);
     try {
       await apiFetch(`/business/staff/${staff.id}/availability`, {
         method: "PUT",
         body: JSON.stringify({ schedule }),
-      }).catch(() => {});
+      });
 
       toast.success("Weekly hours saved.");
-    } catch {
-      toast.error("Failed to save schedule.");
+    } catch (err) {
+      toast.error(
+        err instanceof Error && err.message
+          ? err.message
+          : "Failed to save schedule."
+      );
     } finally {
       setSavingSchedule(false);
     }
   };
 
   if (loading || fetching) return <DashboardSkeleton detail label="Loading staff profile" />;
-  if (!staff) return <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-5 text-sm text-red-800">Staff profile could not be loaded.</p>;
+  if (loadError || !staff) {
+    return (
+      <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-5 text-sm text-red-800">
+        <p>{loadError ?? "Staff profile could not be loaded."}</p>
+        <button
+          onClick={() => setReloadKey((k) => k + 1)}
+          className="mt-3 rounded-lg border border-red-300 px-3 py-1.5 text-xs font-semibold hover:bg-red-100"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F4F7FB] p-4 sm:p-6 lg:p-10 text-slate-900">
