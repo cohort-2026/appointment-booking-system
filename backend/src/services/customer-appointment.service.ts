@@ -9,7 +9,7 @@ import {
   requireCustomerChange, saveAppointmentTransition, type CustomerAppointment,
 } from "./appointment-lifecycle.service.js";
 import {
-  BookingError, isBookingWriteConflict, requireCustomerDailyCapacity, requireCustomerTimeAvailable, resolveBookingAvailability,
+  BookingError, isBookingWriteConflict, requireCustomerDailyCapacity, requireCustomerTimeAvailable, resolveBookingAvailability, restrictCustomerReplacementSlots,
 } from "./booking.service.js";
 
 type Owner = { id: string; customerId: string };
@@ -60,9 +60,10 @@ export async function getReplacementOptions(owner: Owner, date: string) {
   const appointment = await findCustomerAppointment(owner);
   const now = new Date();
   requireCustomerChange(appointment, "reschedule", now);
-  const { timeZone, slots } = await replacementAvailability(prisma, appointment, date, now);
+  const { timeZone, slots, service } = await replacementAvailability(prisma, appointment, date, now);
   const current = appointment.scheduledStart.toISOString();
-  return { timeZone, slots: slots.filter(slot => slot.startsAt !== current) };
+  return { timeZone, ...await restrictCustomerReplacementSlots(prisma, appointment.customerId, date,
+    slots.filter(slot => slot.startsAt !== current), service.durationMinutes, appointment.id) };
 }
 
 type Change = { action: "cancel"; reason: string | null } | { action: "reschedule"; startsAt: Date };

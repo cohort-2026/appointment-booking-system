@@ -37,20 +37,25 @@ async function notifyScheduleRecipients(
   change: "CREATED" | "CANCELLED" | "RESCHEDULED",
   previousStart: Date | undefined,
   send: typeof sendAppointmentScheduleAlert,
+  previousStaffEmail?: string | null,
 ) {
   const staffEmail = appointment.staff?.user.email;
   const ownerEmail = appointment.business?.owner.email ?? appointment.soleProvider?.user.email;
-  const recipients = new Map<string, "owner" | "staff">();
-  if (ownerEmail) recipients.set(ownerEmail, "owner");
-  if (staffEmail) recipients.set(staffEmail, "staff");
+  const recipients = new Map<string, { audience: "owner" | "staff"; assignmentRemoved?: boolean }>();
+  if (ownerEmail) recipients.set(ownerEmail, { audience: "owner" });
+  if (staffEmail) recipients.set(staffEmail, { audience: "staff" });
+  if (previousStaffEmail && !recipients.has(previousStaffEmail)) {
+    recipients.set(previousStaffEmail, { audience: "staff", assignmentRemoved: true });
+  }
   recipients.delete(appointment.customer.email);
 
-  await Promise.all([...recipients].map(async ([to, audience]) => {
+  await Promise.all([...recipients].map(async ([to, { audience, assignmentRemoved }]) => {
     try {
       await send({
         to, audience, change, previousStart, startsAt: appointment.scheduledStart,
         serviceName: appointment.service.name,
         providerName: appointment.business?.name ?? appointment.soleProvider?.displayName ?? "Provider",
+        ...(assignmentRemoved ? { assignmentRemoved: true } : {}),
       });
     } catch {
       console.error("Appointment schedule alert failed", { appointmentId: appointment.id, audience });
@@ -105,10 +110,11 @@ export async function notifyAppointmentChanged(
   previousStart: Date,
   sendCustomer = sendAppointmentChangeEmail,
   sendAlert = sendAppointmentScheduleAlert,
+  options: { notifyCustomer?: boolean; previousStaffEmail?: string | null } = {},
 ): Promise<void> {
   await Promise.all([
-    notifyCustomerAppointmentChanged(appointment, type, previousStart, sendCustomer),
-    notifyScheduleRecipients(appointment, type, previousStart, sendAlert),
+    options.notifyCustomer === false ? Promise.resolve() : notifyCustomerAppointmentChanged(appointment, type, previousStart, sendCustomer),
+    notifyScheduleRecipients(appointment, type, previousStart, sendAlert, options.previousStaffEmail),
   ]);
 }
 
@@ -131,6 +137,7 @@ async function notifyCustomerAppointmentChanged(
       providerName: appointment.soleProvider?.displayName ?? appointment.business?.name ?? "Provider",
       durationMinutes: bookedDurationMinutes(appointment),
       rescheduleCount: appointment.rescheduleCount,
+      staffName: appointment.staff ? `${appointment.staff.user.firstName} ${appointment.staff.user.lastName ?? ""}`.trim() : null,
     });
   } catch {
     console.error("Appointment change email failed", { appointmentId: appointment.id });

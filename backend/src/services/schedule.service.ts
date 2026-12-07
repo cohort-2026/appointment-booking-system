@@ -9,7 +9,7 @@ import { appointmentFitsAvailability, intersectAvailabilityWindows, type Availab
 
 type Tx = Prisma.TransactionClient;
 type Scope = { kind: "business" | "sole"; id: string };
-type Conflict = { id: string; startsAt: Date; endsAt: Date | null; staffId: string | null };
+type Conflict = { id: string; startsAt: Date; endsAt: Date | null; staffId: string | null; occupiedUntil?: Date };
 export class ScheduleError extends Error {
   constructor(message: string, readonly status: number, readonly conflicts: Conflict[] = []) {
     super(message); this.name = "ScheduleError";

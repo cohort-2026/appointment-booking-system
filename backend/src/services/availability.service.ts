@@ -1,4 +1,4 @@
-import { parseBookingDate, bookingWeekday, bookingDate } from "../lib/time.js";
+import { parseBookingDate, bookingWeekday, bookingDate, DAY_MS } from "../lib/time.js";
 export type AvailabilityWindow = {
   dayOfWeek: number;
   startTime: string;
@@ -17,6 +17,13 @@ export type AppointmentSlot = {
   status: "AVAILABLE" | "BOOKED";
   recoveryUntil?: Date;
 };
+
+export type TimeInterval = { startsAt: Date; endsAt: Date };
+
+/** Half-open intervals: an exact adjacent boundary is allowed. */
+export function intervalsOverlap(first: TimeInterval, second: TimeInterval): boolean {
+  return first.startsAt < second.endsAt && first.endsAt > second.startsAt;
+}
 
 export function timeRangesOverlap(
   firstStart: Date,
@@ -79,6 +86,7 @@ export function generateAppointmentSlots(input: {
   bufferAfterMinutes?: number;
   availability: AvailabilityWindow[];
   bookedRanges: BookedRange[];
+  blockedRanges?: TimeInterval[];
   now?: Date;
 }): AppointmentSlot[] {
   const date = parseBookingDate(input.date);
@@ -113,7 +121,10 @@ export function generateAppointmentSlots(input: {
       if (minute + requiredMinutes > end) continue;
       const isBooked = occupied.some(booking =>
         timeRangesOverlap(startsAt, duration, booking.start, booking.occupiedMinutes));
-      slots.push({ startsAt, status: isBooked ? "BOOKED" : "AVAILABLE" });
+      const blocked = input.blockedRanges?.some(block => intervalsOverlap(
+        { startsAt, endsAt: new Date(instant + duration * 60_000) }, block,
+      ));
+      slots.push({ startsAt, status: isBooked || blocked ? "BOOKED" : "AVAILABLE" });
     }
   }
   return slots;
@@ -147,4 +158,40 @@ export function appointmentFitsAvailability(startsAt: Date, durationMinutes: num
   const intervals = workingIntervals(availability, bookingWeekday(startsAt));
   return intervals.some(([start, end], index) => minute >= start &&
     minute + durationMinutes + (index === intervals.length - 1 ? 0 : bufferAfterMinutes) <= end);
+}
+
+/** Expand the same merged weekly windows used by the fixed-start generator. */
+export function availabilityIntervalsForRange(availability: AvailabilityWindow[], from: Date, to: Date): TimeInterval[] {
+  const result: TimeInterval[] = [];
+  for (let day = parseBookingDate(bookingDate(from))!; day < to; day = new Date(+day + DAY_MS)) {
+    for (const [start, end] of workingIntervals(availability, bookingWeekday(day))) {
+      const startsAt = new Date(Math.max(+from, +day + start * 60_000));
+      const endsAt = new Date(Math.min(+to, +day + end * 60_000));
+      if (startsAt < endsAt) result.push({ startsAt, endsAt });
+    }
+  }
+  return result;
+}
+
+/** Union overlapping blocks before subtraction so leave is never counted twice. */
+export function subtractTimeOff(working: TimeInterval[], blocks: TimeInterval[]): TimeInterval[] {
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const block of [...blocks].sort((a, b) => +a.startsAt - +b.startsAt)) {
+    const last = merged.at(-1);
+    if (last && +block.startsAt <= last.end) last.end = Math.max(last.end, +block.endsAt);
+    else merged.push({ start: +block.startsAt, end: +block.endsAt });
+  }
+  return working.flatMap(window => {
+    const result: TimeInterval[] = [];
+    let cursor = +window.startsAt;
+    for (const block of merged) {
+      if (block.end <= cursor) continue;
+      if (block.start >= +window.endsAt) break;
+      if (block.start > cursor) result.push({ startsAt: new Date(cursor), endsAt: new Date(block.start) });
+      cursor = Math.max(cursor, block.end);
+      if (cursor >= +window.endsAt) break;
+    }
+    if (cursor < +window.endsAt) result.push({ startsAt: new Date(cursor), endsAt: new Date(window.endsAt) });
+    return result;
+  });
 }
