@@ -30,6 +30,7 @@ model User {
   businessStaff          BusinessStaff?
   soleProvider           SoleProvider?
   appointmentEvents      AppointmentEvent[]
+  reviews                Review[] // <-- ADDED
 }
 
 model SoleProvider {
@@ -50,6 +51,7 @@ model SoleProvider {
   subscriptions           ProviderSubscription[]
   services                Service[]
   user                    User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  reviews                 Review[] // <-- ADDED
 }
 
 model Business {
@@ -73,6 +75,7 @@ model Business {
   staffInvitations        StaffInvitation[]
   subscriptions           ProviderSubscription[]
   services                Service[]
+  reviews                 Review[] // <-- ADDED
 }
 
 model BusinessStaff {
@@ -87,6 +90,7 @@ model BusinessStaff {
   business     Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
   user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   services     StaffService[]
+  reviews      Review[] // <-- ADDED
 }
 
 model BusinessAvailability {
@@ -262,6 +266,7 @@ model Appointment {
   service                     Service            @relation(fields: [serviceId], references: [id])
   soleProvider                SoleProvider?      @relation(fields: [soleProviderId], references: [id])
   staff                       BusinessStaff?     @relation(fields: [staffId], references: [id])
+  review                      Review?            // <-- ADDED
 
   @@index([customerId])
   @@index([serviceId])
@@ -325,6 +330,25 @@ model OutboxMessage {
   @@index([status, availableAt])
   @@index([appointmentId, createdAt])
   @@index([appointmentEventId])
+}
+
+model Review {
+  id             String         @id @default(uuid())
+  appointmentId  String         @unique
+  customerId     String
+  businessId     String?
+  soleProviderId String?
+  staffId        String?
+  
+  rating         Int            // 1 to 5
+  comment        String?        @db.VarChar(1000)
+  createdAt      DateTime       @default(now())
+
+  appointment    Appointment    @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  customer       User           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  business       Business?      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  soleProvider   SoleProvider?  @relation(fields: [soleProviderId], references: [id], onDelete: Cascade)
+  staff          BusinessStaff? @relation(fields: [staffId], references: [id], onDelete: Cascade)
 }
 
 enum AppointmentActor {

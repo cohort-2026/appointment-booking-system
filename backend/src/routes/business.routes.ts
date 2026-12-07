@@ -1,24 +1,24 @@
 import { getAppointmentEvents, updateAppointmentStatus } from "../controllers/appointment-status.controller.js";
 import { Router } from "express";
 import {
-	getBusinessDashboard,
-	getBusinessAppointments,
-	getBusinessAvailability,
-	getBusinessServices,
-	getBusinessStaff,
-	getBusinessStaffCalendar,
-	getBusinessProfile,
-	inviteBusinessStaff,
-	updateBusinessProfile,
-	replaceBusinessAvailability,
-	createBusinessService,
-	setBusinessServiceActive,
-	updateBusinessService,
+    getBusinessDashboard,
+    getBusinessAppointments,
+    getBusinessAvailability,
+    getBusinessServices,
+    getBusinessStaff,
+    getBusinessStaffCalendar,
+    getBusinessProfile,
+    inviteBusinessStaff,
+    updateBusinessProfile,
+    replaceBusinessAvailability,
+    createBusinessService,
+    setBusinessServiceActive,
+    updateBusinessService,
 } from "../controllers/business.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.middleware.js";
-
+ 
 const router: ReturnType<typeof Router> = Router();
-
+ 
 router.get("/dashboard", authenticate, requireRole("BUSINESS_OWNER"), getBusinessDashboard);
 router.get("/appointments", authenticate, requireRole("BUSINESS_OWNER"), getBusinessAppointments);
 router.patch("/appointments/:id/status", authenticate, requireRole("BUSINESS_OWNER"), updateAppointmentStatus("OWNER"));
@@ -33,7 +33,8 @@ router.get("/staff/:staffId/calendar", authenticate, requireRole("BUSINESS_OWNER
 router.post("/staff/invitations", authenticate, requireRole("BUSINESS_OWNER"), inviteBusinessStaff);
 router.get("/profile", authenticate, requireRole("BUSINESS_OWNER"), getBusinessProfile);
 router.patch("/profile", authenticate, requireRole("BUSINESS_OWNER"), updateBusinessProfile);
-
+ 
 router.get("/appointments/:id/events", authenticate, requireRole("BUSINESS_OWNER"), getAppointmentEvents("OWNER"));
-
+ 
 export default router;
+ 

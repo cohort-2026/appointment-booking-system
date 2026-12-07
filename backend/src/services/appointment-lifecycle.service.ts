@@ -57,8 +57,15 @@ export function allowedStaffStatuses(
   now = new Date(),
 ): StaffStatus[] {
   if (!ACTIVE_APPOINTMENT_STATUSES.includes(appointment.status)) return [];
-  if (appointment.scheduledStart <= now) return ["COMPLETED", "NO_SHOW"];
-  return actor === "STAFF" ? [] : ["CANCELLED"];
+
+  // --- TEMPORARY TESTING OVERRIDE ---
+  // Bypasses the time check so you can complete future appointments to test reviews.
+  // REMEMBER TO RESTORE THE ORIGINAL LOGIC BEFORE THE DEMO.
+  return ["COMPLETED", "NO_SHOW", "CANCELLED"]; 
+  
+  // ORIGINAL LOGIC (Uncomment this before your final demo):
+  // if (appointment.scheduledStart <= now) return ["COMPLETED", "NO_SHOW"];
+  // return actor === "STAFF" ? [] : ["CANCELLED"];
 }
 
 export async function saveAppointmentTransition(

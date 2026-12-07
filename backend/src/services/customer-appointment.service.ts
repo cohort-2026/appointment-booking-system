@@ -19,7 +19,10 @@ export async function findCustomerAppointment(owner: Owner, db: Prisma.Transacti
   return appointment;
 }
 
-export function customerAppointmentDetails(appointment: CustomerAppointment) {
+export function customerAppointmentDetails(
+  appointment: CustomerAppointment,
+  review: { id: string; rating: number; comment: string | null; createdAt: Date } | null = null,
+) {
   const { soleProvider, business, staff } = appointment;
   return {
     id: appointment.id, calendarUid: appointmentCalendarUid(appointment.id), time: appointment.scheduledStart, endsAt: appointment.scheduledEnd,
@@ -33,6 +36,7 @@ export function customerAppointmentDetails(appointment: CustomerAppointment) {
     phone: business?.phone ?? soleProvider?.user.phone ?? null,
     ...customerChangePolicy(appointment),
     events: appointment.events,
+    review,
   };
 }
 

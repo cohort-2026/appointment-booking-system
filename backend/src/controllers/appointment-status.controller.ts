@@ -7,7 +7,7 @@ import {
   allowedStaffStatuses, customerAppointmentInclude, saveAppointmentTransition, type StaffStatus,
 } from "../services/appointment-lifecycle.service.js";
 import { BookingError, isBookingWriteConflict } from "../services/booking.service.js";
-
+ 
 type Actor = "OWNER" | "PROVIDER" | "STAFF" | "CUSTOMER";
 function scope(actor: Actor, userId: string): Prisma.AppointmentWhereInput {
   switch (actor) {
@@ -17,7 +17,7 @@ function scope(actor: Actor, userId: string): Prisma.AppointmentWhereInput {
     case "CUSTOMER": return { customerId: userId };
   }
 }
-
+ 
 function appointmentFailure(res: Response, error: unknown) {
   if (error instanceof BookingError) {
     return res.status(error.status).json({ success: false, message: error.message });
@@ -25,10 +25,13 @@ function appointmentFailure(res: Response, error: unknown) {
   if (isBookingWriteConflict(error)) {
     return res.status(409).json({ success: false, message: "The appointment changed. Refresh and try again." });
   }
-  console.error("Appointment lifecycle request failed");
+  if (error && typeof error === "object" && "code" in error && error.code === "P2028") {
+    return res.status(503).json({ success: false, message: "The appointment service is busy. Please retry." });
+  }
+  console.error("Appointment lifecycle request failed:", error);
   return res.status(500).json({ success: false, message: "Unable to complete the appointment request." });
 }
-
+ 
 export function getAppointmentEvents(actor: Actor) {
   return async (req: AuthenticatedRequest, res: Response) => {
     const { id } = req.params;
@@ -48,7 +51,7 @@ export function getAppointmentEvents(actor: Actor) {
     }
   };
 }
-
+ 
 export function updateAppointmentStatus(actor: Exclude<Actor, "CUSTOMER">) {
   return async (req: AuthenticatedRequest, res: Response) => {
     const { id } = req.params;
@@ -67,7 +70,7 @@ export function updateAppointmentStatus(actor: Exclude<Actor, "CUSTOMER">) {
         return saveAppointmentTransition(tx, appointment, {
           type: status as StaffStatus, reason: reason?.trim() || null,
         }, new Date(), { role: actor, userId });
-      }, { isolationLevel: "Serializable" });
+      }, { isolationLevel: "Serializable", maxWait: 15_000, timeout: 20_000 });
       if (status === "CANCELLED") {
         await notifyAppointmentChanged(saved.appointment, "CANCELLED", saved.appointment.scheduledStart);
       }

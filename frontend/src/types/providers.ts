@@ -17,6 +17,8 @@ export type Provider = {
   city: string | null;
   hours: string;
   initials: string;
+  averageRating: number | null;
+  reviewCount: number | null;
   status: "Open" | "Closed";
   services: ProviderService[];
 };

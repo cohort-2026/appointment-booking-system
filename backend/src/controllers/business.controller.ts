@@ -647,6 +647,7 @@ export const getBusinessAppointments = async (req: AuthenticatedRequest, res: Re
         service: appointment.service.name,
         durationMinutes: bookedDurationMinutes(appointment),
         price: bookedPrice(appointment) === null ? null : Number(bookedPrice(appointment)),
+        customerNotes: appointment.customerNotes,
         staffId: appointment.staffId,
         staffName: appointment.staff
           ? `${appointment.staff.user.firstName} ${appointment.staff.user.lastName ?? ""}`.trim()
