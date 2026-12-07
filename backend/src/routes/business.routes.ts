@@ -7,6 +7,8 @@ import {
 	getBusinessServices,
 	getBusinessStaff,
 	getBusinessStaffCalendar,
+	getBusinessStaffAvailability,
+	replaceBusinessStaffAvailability,
 	getBusinessProfile,
 	inviteBusinessStaff,
 	updateBusinessProfile,
@@ -30,6 +32,8 @@ router.put("/services/:serviceId", authenticate, requireRole("BUSINESS_OWNER"), 
 router.patch("/services/:serviceId/toggle", authenticate, requireRole("BUSINESS_OWNER"), setBusinessServiceActive);
 router.get("/staff", authenticate, requireRole("BUSINESS_OWNER"), getBusinessStaff);
 router.get("/staff/:staffId/calendar", authenticate, requireRole("BUSINESS_OWNER"), getBusinessStaffCalendar);
+router.get("/staff/:staffId/availability", authenticate, requireRole("BUSINESS_OWNER"), getBusinessStaffAvailability);
+router.put("/staff/:staffId/availability", authenticate, requireRole("BUSINESS_OWNER"), replaceBusinessStaffAvailability);
 router.post("/staff/invitations", authenticate, requireRole("BUSINESS_OWNER"), inviteBusinessStaff);
 router.get("/profile", authenticate, requireRole("BUSINESS_OWNER"), getBusinessProfile);
 router.patch("/profile", authenticate, requireRole("BUSINESS_OWNER"), updateBusinessProfile);

@@ -1,3 +1,4 @@
+import { lockProviderSchedule } from "./schedule.service.js";
 import { appointmentCalendarUid } from "../lib/appointment-calendar.js";
 import type { Prisma } from "../generated/prisma/client.js";
 import { bookedDurationMinutes, bookedPrice } from "../lib/booking-snapshot.js";
@@ -70,6 +71,9 @@ export async function changeCustomerAppointment(owner: Owner, change: Change) {
   try {
     return await prisma.$transaction(async tx => {
       const appointment = await findCustomerAppointment(owner, tx);
+      await lockProviderSchedule(tx, appointment.soleProviderId
+        ? { kind: "sole", id: appointment.soleProviderId }
+        : { kind: "business", id: appointment.businessId! });
       const now = new Date();
       const actor = { role: "CUSTOMER" as const, userId: owner.customerId };
       requireCustomerChange(appointment, change.action, now);

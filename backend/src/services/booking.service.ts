@@ -1,3 +1,4 @@
+import { lockProviderSchedule } from "./schedule.service.js";
 import { ACTIVE_APPOINTMENT_STATUSES } from "../lib/appointment-status.js";
 import { bookedDurationMinutes, createBookingSnapshot } from "../lib/booking-snapshot.js";
 import { MIN_RECOVERY_MINUTES } from "../lib/booking-buffer.js";
@@ -57,14 +58,14 @@ export async function resolveBookingAvailability(db: DatabaseClient, input: Book
   if (input.providerKind === "business") {
     const assignments = await db.staffService.findMany({ where: { serviceId: service.id,
       staff: { businessId: provider.id, user: { isVerified: true } } },
-      select: { staffId: true, staff: { select: { availability: { select: hoursSelect },
+      select: { staffId: true, staff: { select: { inheritsBusinessHours: true, availability: { select: hoursSelect },
         user: { select: { firstName: true, lastName: true } } } } } });
     staff = assignments.map(a => ({ id: a.staffId, name: `${a.staff.user.firstName} ${a.staff.user.lastName ?? ""}`.trim() }));
     if (!input.staffId) return { timeZone: provider.timeZone, cancellationCutoffHours: provider.cancellationCutoffHours,
       service, staff, selectedStaffId: null, slots: [] };
     const member = assignments.find(a => a.staffId === input.staffId);
     if (!member) throw new BookingError("Choose a staff member assigned to this service", 400);
-    windows = intersectAvailabilityWindows(windows, member.staff.availability, bookingWeekday(date));
+    windows = intersectAvailabilityWindows(windows, member.staff.availability, bookingWeekday(date), member.staff.inheritsBusinessHours);
   }
   // No arbitrary look-back: a booking begun on an earlier day can still occupy this day.
   // Cleanup can cross midnight, so filter by occupied end in memory after selecting prior starts.
@@ -141,6 +142,7 @@ export async function createMultipleBookings(input: CreateMultipleBookingsInput,
   }
   try {
   return await db.$transaction(async tx => {
+    await lockProviderSchedule(tx, { kind: input.providerKind, id: input.providerId });
     const customer = await tx.user.findFirst({ where: { id: input.customerId, role: "CUSTOMER", isVerified: true }, select: { id: true } });
     if (!customer) throw new BookingError("A verified customer account is required", 403);
     const dates = [...new Set(starts.map(start => bookingDate(start)))];

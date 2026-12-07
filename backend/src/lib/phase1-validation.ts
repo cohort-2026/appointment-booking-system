@@ -157,3 +157,27 @@ export function parseAvailabilityRules(input: unknown): ValidationResult<Availab
 
   return { ok: true, data: rules };
 }
+
+export interface StaffAvailabilityPayload {
+  inheritsBusinessHours: boolean;
+  availability: AvailabilityRulePayload[];
+}
+
+/** Preserve the existing availability array, adding explicit inheritance. */
+export function parseStaffAvailabilityPayload(input: unknown): ValidationResult<StaffAvailabilityPayload> {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return { ok: false, error: "An availability object is required" };
+  const body = input as Record<string, unknown>;
+  if (Object.keys(body).some(key => key !== "availability" && key !== "inheritsBusinessSchedule")) {
+    return { ok: false, error: "Unsupported staff availability field" };
+  }
+  // Existing staff UI uses an unflagged empty array for "Use business hours".
+  // New clients send the flag to distinguish this from explicitly closed hours.
+  const inherits = body.inheritsBusinessSchedule === undefined
+    ? Array.isArray(body.availability) && body.availability.length === 0
+    : body.inheritsBusinessSchedule;
+  if (typeof inherits !== "boolean") return { ok: false, error: "inheritsBusinessSchedule must be a boolean" };
+  const parsed = parseAvailabilityRules(inherits && body.availability === undefined ? [] : body.availability);
+  if (!parsed.ok) return parsed;
+  if (inherits && parsed.data.length !== 0) return { ok: false, error: "Inherited hours cannot include an explicit schedule" };
+  return { ok: true, data: { inheritsBusinessHours: inherits, availability: parsed.data } };
+}

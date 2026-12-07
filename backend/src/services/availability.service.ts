@@ -1,4 +1,4 @@
-import { parseBookingDate, bookingWeekday } from "../lib/time.js";
+import { parseBookingDate, bookingWeekday, bookingDate } from "../lib/time.js";
 export type AvailabilityWindow = {
   dayOfWeek: number;
   startTime: string;
@@ -44,11 +44,12 @@ export function intersectAvailabilityWindows(
   businessWindows: AvailabilityWindow[],
   staffWindows: AvailabilityWindow[],
   dayOfWeek: number,
+  inheritsBusinessHours = staffWindows.length === 0,
 ): AvailabilityWindow[] {
   const businessDay = businessWindows.filter((window) => window.active && window.dayOfWeek === dayOfWeek);
   const staffDay = staffWindows.filter((window) => window.active && window.dayOfWeek === dayOfWeek);
 
-  if (staffWindows.length === 0) {
+  if (inheritsBusinessHours) {
     return businessDay;
   }
 
@@ -87,17 +88,7 @@ export function generateAppointmentSlots(input: {
   const duration = input.durationMinutes + buffer;
   const now = input.now ?? new Date();
   const dayOfWeek = bookingWeekday(date);
-  // Merge overlapping/adjacent working intervals, preserving actual breaks.
-  const intervals = input.availability.filter(w => w.active && w.dayOfWeek === dayOfWeek)
-    .map(w => [parseMinutes(w.startTime), parseMinutes(w.endTime)])
-    .filter((p): p is [number, number] => p[0] !== null && p[1] !== null && p[0]! < p[1]!)
-    .sort((a, b) => a[0] - b[0]);
-  const merged: Array<[number, number]> = [];
-  for (const [start, end] of intervals) {
-    const last = merged.at(-1);
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
-    else merged.push([start, end]);
-  }
+  const merged = workingIntervals(input.availability, dayOfWeek);
   const occupied = input.bookedRanges.map(booking => {
     const start = booking.start.getTime();
     const serviceEnd = start + booking.durationMinutes * 60_000;
@@ -126,4 +117,34 @@ export function generateAppointmentSlots(input: {
     }
   }
   return slots;
+}
+
+/** One interval interpretation for slot generation and existing-visit protection. */
+function workingIntervals(availability: AvailabilityWindow[], dayOfWeek: number): Array<[number, number]> {
+  const intervals = availability.filter(w => w.active && w.dayOfWeek === dayOfWeek)
+    .map(w => [parseMinutes(w.startTime), parseMinutes(w.endTime)])
+    .filter((p): p is [number, number] => p[0] !== null && p[1] !== null && p[0]! < p[1]!)
+    .sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const [start, end] of intervals) {
+    const last = merged.at(-1);
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else merged.push([start, end]);
+  }
+  return merged;
+}
+
+/** Preserve existing visits inside the new hours without requiring a new grid anchor.
+ * Like generateAppointmentSlots, final recovery may extend past the last closing;
+ * service+recovery must fit before an internal break.
+ */
+export function appointmentFitsAvailability(startsAt: Date, durationMinutes: number,
+  bufferAfterMinutes: number, availability: AvailabilityWindow[]): boolean {
+  if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(durationMinutes) || durationMinutes <= 0 ||
+      !Number.isFinite(bufferAfterMinutes) || bufferAfterMinutes < 0) return false;
+  const day = parseBookingDate(bookingDate(startsAt))!;
+  const minute = (startsAt.getTime() - day.getTime()) / 60000;
+  const intervals = workingIntervals(availability, bookingWeekday(startsAt));
+  return intervals.some(([start, end], index) => minute >= start &&
+    minute + durationMinutes + (index === intervals.length - 1 ? 0 : bufferAfterMinutes) <= end);
 }
