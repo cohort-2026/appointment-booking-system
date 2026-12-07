@@ -1,3 +1,5 @@
+import { replaceProviderHours, ScheduleError } from "../services/schedule.service.js";
+import { isBookingWriteConflict } from "../services/booking.service.js";
 import { bookingDate, DAY_MS, parseBookingDate } from "../lib/time.js";
 import { MIN_RECOVERY_MINUTES } from "../lib/booking-buffer.js";
 import type { Response } from "express";
@@ -247,35 +249,15 @@ export const getProviderAvailability = async (req: AuthenticatedRequest, res: Re
 
 export const replaceProviderAvailability = async (req: AuthenticatedRequest, res: Response) => {
   const parsed = parseAvailabilityRules(req.body?.availability);
-  if (!parsed.ok) {
-    return res.status(400).json({ success: false, message: parsed.error });
-  }
-
+  if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.error });
   try {
-    const provider = await prisma.soleProvider.findUnique({
-      where: { userId: req.user!.userId },
-      select: { id: true },
-    });
-    if (!provider) {
-      return res.status(404).json({ success: false, message: "Sole provider profile not found" });
-    }
-
-    const availability = await prisma.$transaction(async (transaction) => {
-      await transaction.availability.deleteMany({ where: { soleProviderId: provider.id } });
-      if (parsed.data.length > 0) {
-        await transaction.availability.createMany({
-          data: parsed.data.map((rule) => ({ ...rule, soleProviderId: provider.id })),
-        });
-      }
-      return transaction.availability.findMany({
-        where: { soleProviderId: provider.id },
-        orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
-      });
-    });
-
-    return res.status(200).json({ success: true, availability });
+    const availability = await replaceProviderHours(req.user!.userId, parsed.data);
+    return res.json({ success: true, availability });
   } catch (error) {
-    console.error("Provider availability update error:", error);
+    if (error instanceof ScheduleError) return res.status(error.status).json({ success: false, message: error.message,
+      ...(error.conflicts.length ? { conflicts: error.conflicts } : {}) });
+    if (isBookingWriteConflict(error)) return res.status(409).json({ success: false, message: "The schedule changed while saving. Refresh and try again." });
+    console.error("Provider hours update failed");
     return res.status(500).json({ success: false, message: "Unable to update availability" });
   }
 };

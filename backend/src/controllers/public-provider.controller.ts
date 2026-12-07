@@ -68,12 +68,12 @@ function normalizeBusiness(business: {
     durationMinutes: number;
     expectedPrice: unknown;
     active: boolean;
-    staffAssignments: Array<{ staff: { user: { isVerified: boolean } } }>;
+    staffAssignments: Array<{ staff: { active: boolean; user: { isVerified: boolean } } }>;
   }>;
 }) {
   const name = capitalizeBusinessName(business.name);
   const services = business.services.map((service) => {
-    const assigned = service.staffAssignments.some((assignment) => assignment.staff.user.isVerified);
+    const assigned = service.staffAssignments.some((assignment) => assignment.staff.active && assignment.staff.user.isVerified);
     return {
       id: service.id,
       name: service.name,
@@ -107,6 +107,7 @@ const publicBusinessInclude = {
         include: {
           staff: {
             select: {
+              active: true,
               user: { select: { isVerified: true } },
             },
           },

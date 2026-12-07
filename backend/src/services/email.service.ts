@@ -165,6 +165,7 @@ export async function sendAppointmentChangeEmail(input: {
   providerName: string;
   durationMinutes: number;
   rescheduleCount: number;
+  staffName?: string | null;
 }): Promise<void> {
   const format = new Intl.DateTimeFormat("en-ZA", {
     dateStyle: "long", timeStyle: "short", timeZone: "Africa/Johannesburg",
@@ -173,11 +174,14 @@ export async function sendAppointmentChangeEmail(input: {
   const subject = input.type === "CANCELLED" ? "Appointment cancelled" : "Appointment rescheduled";
   const summary = input.type === "CANCELLED"
     ? `Your ${input.serviceName} appointment on ${previous} (SAST) was cancelled.`
-    : `Your ${input.serviceName} appointment moved from ${previous} to ${format.format(input.startsAt)} (SAST).`;
+    : +input.oldStartsAt === +input.startsAt
+      ? `Your ${input.serviceName} appointment details were updated for ${format.format(input.startsAt)} (SAST).`
+      : `Your ${input.serviceName} appointment moved from ${previous} to ${format.format(input.startsAt)} (SAST).`;
+  const staff = input.type === "RESCHEDULED" && input.staffName ? `Assigned staff: ${input.staffName}` : "";
   await sendEmail(
     input.to, subject,
-    `Hi ${input.firstName}, ${summary}\nOpen My Appointments: ${input.appointmentUrl}`,
-    `<p>Hi ${escapeHtml(input.firstName)},</p><p>${escapeHtml(summary)}</p><p><a href="${escapeHtml(input.appointmentUrl)}">Open My Appointments</a></p>`,
+    `Hi ${input.firstName}, ${summary}${staff ? `\n${staff}` : ""}\nOpen My Appointments: ${input.appointmentUrl}`,
+    `<p>Hi ${escapeHtml(input.firstName)},</p><p>${escapeHtml(summary)}</p>${staff ? `<p>${escapeHtml(staff)}</p>` : ""}<p><a href="${escapeHtml(input.appointmentUrl)}">Open My Appointments</a></p>`,
     appointmentCalendar({
       id: input.appointmentId,
       startsAt: input.startsAt,
@@ -211,7 +215,7 @@ export async function sendAppointmentReminderEmail(input: {
   );
 }
 
-export async function sendAppointmentScheduleAlert(input: {
+export type AppointmentScheduleAlertInput = {
   to: string;
   audience: "owner" | "staff";
   change: "CREATED" | "CANCELLED" | "RESCHEDULED";
@@ -219,21 +223,28 @@ export async function sendAppointmentScheduleAlert(input: {
   startsAt: Date;
   serviceName: string;
   providerName: string;
-}): Promise<void> {
+  assignmentRemoved?: boolean;
+};
+
+export function buildAppointmentScheduleAlert(input: AppointmentScheduleAlertInput) {
   const time = new Intl.DateTimeFormat("en-ZA", {
     dateStyle: "long", timeStyle: "short", timeZone: "Africa/Johannesburg",
   });
-  const subject = {
+  const subject = input.assignmentRemoved ? "Booking reassigned from your schedule" : {
     CREATED: input.audience === "staff" ? "New booking assigned to you" : "New booking for your schedule",
     CANCELLED: "Booking cancelled on your schedule",
     RESCHEDULED: "Booking moved on your schedule",
   }[input.change];
-  const schedule = input.change === "RESCHEDULED" && input.previousStart
+  const schedule = input.assignmentRemoved
+    ? `The appointment on ${time.format(input.previousStart ?? input.startsAt)} (SAST) is no longer assigned to you.`
+    : input.change === "RESCHEDULED" && input.previousStart
     ? `Moved from ${time.format(input.previousStart)} (SAST) to ${time.format(input.startsAt)} (SAST).`
     : `${time.format(input.startsAt)} (SAST).`;
   const lines = [`${input.serviceName} with ${input.providerName}`, schedule];
-  await sendEmail(
-    input.to, subject, lines.join("\n"),
-    lines.map(line => `<p>${escapeHtml(line)}</p>`).join(""),
-  );
+  return { subject, text: lines.join("\n"), html: lines.map(line => `<p>${escapeHtml(line)}</p>`).join("") };
+}
+
+export async function sendAppointmentScheduleAlert(input: AppointmentScheduleAlertInput): Promise<void> {
+  const content = buildAppointmentScheduleAlert(input);
+  await sendEmail(input.to, content.subject, content.text, content.html);
 }

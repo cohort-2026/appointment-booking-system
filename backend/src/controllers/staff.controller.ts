@@ -1,9 +1,11 @@
+import { readStaffHours, replaceStaffHours, ScheduleError } from "../services/schedule.service.js";
+import { isBookingWriteConflict } from "../services/booking.service.js";
 import { bookingDate, bookingWeekday, DAY_MS, parseBookingDate } from "../lib/time.js";
 import { bookedDurationMinutes } from "../lib/booking-snapshot.js";
 import type { Response } from "express";
 import type { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import prisma from "../lib/prisma.js";
-import { parseAvailabilityRules } from "../lib/phase1-validation.js";
+import { parseStaffAvailabilityPayload } from "../lib/phase1-validation.js";
 import { normalizePhone } from "../lib/phone.js";
 
 async function getCurrentStaff(userId: string) {
@@ -114,50 +116,23 @@ export const getStaffAppointments = async (req: AuthenticatedRequest, res: Respo
 };
 
 export const getStaffAvailability = async (req: AuthenticatedRequest, res: Response) => {
-  try {
-    const staff = await getCurrentStaff(req.user!.userId);
-    if (!staff) return res.status(404).json({ success: false, message: "Staff profile not found" });
-
-    return res.status(200).json({
-      success: true,
-      schedule: staff.availability,
-      businessSchedule: staff.business.availability,
-      inheritsBusinessSchedule: staff.availability.length === 0,
-    });
-  } catch (error) {
-    console.error("Staff availability fetch error:", error);
+  try { return res.json({ success: true, ...await readStaffHours(req.user!.userId) }); }
+  catch (error) {
+    if (error instanceof ScheduleError) return res.status(error.status).json({ success: false, message: error.message });
+    console.error("Staff availability fetch failed");
     return res.status(500).json({ success: false, message: "Unable to load your availability" });
   }
 };
 
 export const replaceStaffAvailability = async (req: AuthenticatedRequest, res: Response) => {
-  const parsed = parseAvailabilityRules(req.body?.availability);
+  const parsed = parseStaffAvailabilityPayload(req.body);
   if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.error });
-
-  try {
-    const staff = await prisma.businessStaff.findUnique({
-      where: { userId: req.user!.userId },
-      select: { id: true },
-    });
-    if (!staff) return res.status(404).json({ success: false, message: "Staff profile not found" });
-
-    const now = new Date();
-    const schedule = await prisma.$transaction(async (transaction) => {
-      await transaction.availability.deleteMany({ where: { staffId: staff.id } });
-      if (parsed.data.length > 0) {
-        await transaction.availability.createMany({
-          data: parsed.data.map((rule) => ({ ...rule, staffId: staff.id, createdAt: now, updatedAt: now })),
-        });
-      }
-      return transaction.availability.findMany({
-        where: { staffId: staff.id },
-        orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }],
-      });
-    }, { maxWait: 15_000, timeout: 20_000 });
-
-    return res.status(200).json({ success: true, schedule });
-  } catch (error) {
-    console.error("Staff availability update error:", error);
+  try { return res.json({ success: true, ...await replaceStaffHours(req.user!.userId, parsed.data) }); }
+  catch (error) {
+    if (error instanceof ScheduleError) return res.status(error.status).json({ success: false, message: error.message,
+      ...(error.conflicts.length ? { conflicts: error.conflicts } : {}) });
+    if (isBookingWriteConflict(error)) return res.status(409).json({ success: false, message: "The schedule changed while saving. Refresh and try again." });
+    console.error("Staff availability update failed");
     return res.status(500).json({ success: false, message: "Unable to update your availability" });
   }
 };
