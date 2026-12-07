@@ -12,8 +12,9 @@ type Action = keyof typeof actionLabels;
 type History = { events: AppointmentEvent[]; allowedStatuses: Action[] };
 const readable = (value: string) => (value === "CREATED" ? "Booked" : value.toLowerCase().replaceAll("_", " "));
 
-export default function AppointmentHistoryDrawer({ id, role, title, startsAt, onSaved, trigger }: {
-  id: string; role: "business" | "provider" | "staff"; title: string; startsAt: string;
+export default function AppointmentHistoryDrawer({ id, role, title, startsAt, customerNotes, details, onSaved, trigger }: {
+  id: string; role: "business" | "provider" | "staff"; title: string; startsAt: string; customerNotes?: string | null;
+  details?: { customerName: string; service: string; durationMinutes: number; status: string };
   onSaved: (status: Action) => void;
   trigger?: ReactElement;
 }) {
@@ -66,6 +67,16 @@ export default function AppointmentHistoryDrawer({ id, role, title, startsAt, on
         <DialogDescription>{formatSast(startsAt)}</DialogDescription>
       </DialogHeader>
       <div className="space-y-4">
+        {details && <dl className="grid grid-cols-2 gap-3 rounded-lg bg-slate-50 p-3 text-sm">
+          <div><dt className="text-xs text-slate-500">Customer</dt><dd className="font-medium">{details.customerName}</dd></div>
+          <div><dt className="text-xs text-slate-500">Service</dt><dd className="font-medium">{details.service}</dd></div>
+          <div><dt className="text-xs text-slate-500">Duration</dt><dd className="font-medium">{details.durationMinutes} min</dd></div>
+          <div><dt className="text-xs text-slate-500">Status</dt><dd className="font-medium capitalize">{details.status.toLowerCase().replaceAll("_", " ")}</dd></div>
+        </dl>}
+        {customerNotes && <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2">
+          <p className="text-xs font-semibold text-amber-800">Customer booking note</p>
+          <p className="mt-1 whitespace-pre-wrap text-sm text-amber-950">{customerNotes}</p>
+        </div>}
         {error && <p role="alert" className="text-destructive">{error}</p>}
         {!history ? error
           ? <Button variant="outline" onClick={() => { setError(""); setRetry(value => value + 1); }}>Try again</Button>
