@@ -25,13 +25,25 @@ function getRouteParam(req: AuthenticatedRequest, name: string) {
 export function listClients(kind: "business" | "provider") {
   return async (req: AuthenticatedRequest, res: Response) => {
     try {
+      const allowed = new Set(["search", "filter", "sort", "page", "pageSize"]);
+      if (Object.keys(req.query).some(key => !allowed.has(key) || typeof req.query[key] !== "string"))
+        return res.status(400).json({ success: false, message: "Use one value for each supported client filter" });
+      const search = String(req.query.search ?? "").trim().toLocaleLowerCase();
+      const filter = String(req.query.filter ?? "all");
+      const sort = String(req.query.sort ?? "lastVisit");
+      const pageValue = String(req.query.page ?? "1"), sizeValue = String(req.query.pageSize ?? "7");
+      const page = Number(pageValue), pageSize = Number(sizeValue);
+      if (search.length > 200 || !["all", "regulars", "no-shows", "inactive-90"].includes(filter) ||
+          !["spend", "lastVisit"].includes(sort) || !/^[1-9]\d*$/.test(pageValue) || !/^[1-9]\d*$/.test(sizeValue) ||
+          !Number.isSafeInteger(page) || !Number.isSafeInteger(pageSize) || pageSize > 50)
+        return res.status(400).json({ success: false, message: "Choose valid client filters, a positive page and a page size from 1 to 50" });
       const workspace = await getWorkspace(req.user!.userId, kind);
       if (!workspace) return res.status(404).json({ success: false, message: "Provider profile not found" });
       const scope = scopeWhere(workspace);
       const [visits, lastVisits, completed, noShows, upcoming] = await Promise.all([
         prisma.appointment.groupBy({ by: ["customerId"], where: scope, _count: { _all: true } }),
         prisma.appointment.groupBy({ by: ["customerId"], where: { ...scope, scheduledStart: { lt: new Date() }, status: "COMPLETED" }, _max: { scheduledStart: true } }),
-        prisma.appointment.groupBy({ by: ["customerId"], where: { ...scope, status: "COMPLETED" }, _count: { _all: true }, _sum: { priceAtBooking: true } }),
+        prisma.appointment.groupBy({ by: ["customerId"], where: { ...scope, status: "COMPLETED" }, _sum: { priceAtBooking: true }, _count: { _all: true, priceAtBooking: true } }),
         prisma.appointment.groupBy({ by: ["customerId"], where: { ...scope, status: "NO_SHOW" }, _count: { _all: true } }),
         prisma.appointment.findMany({ where: { ...scope, status: { in: ["CONFIRMED", "RESCHEDULED"] }, scheduledStart: { gt: new Date() } }, orderBy: { scheduledStart: "asc" }, select: { customerId: true, scheduledStart: true } }),
       ]);
@@ -51,9 +63,6 @@ export function listClients(kind: "business" | "provider") {
       };
       const nextById = new Map<string, Date>();
       for (const appointment of upcoming) if (!nextById.has(appointment.customerId)) nextById.set(appointment.customerId, appointment.scheduledStart);
-      const search = typeof req.query.search === "string" ? req.query.search.trim().toLocaleLowerCase() : "";
-      const filter = typeof req.query.filter === "string" ? req.query.filter : "";
-      const sort = req.query.sort === "spend" ? "spend" : "lastVisit";
       const userById = new Map(users.map((user) => [user.id, user]));
       let rows = visits.flatMap((row) => {
         const user = userById.get(row.customerId);
@@ -69,11 +78,10 @@ export function listClients(kind: "business" | "provider") {
         if (filter === "inactive-90" && lastVisit && lastVisit.getTime() > Date.now() - 90 * 86_400_000) return [];
         return [{ id: user.id, name, email: user.email, phone: user.phone, visits: done?._count._all ?? 0,
           completedVisits: done?._count._all ?? 0, lastVisit, spend: done?._sum.priceAtBooking?.toString() ?? "0",
+          unknownCompletedPrices: (done?._count._all ?? 0) - (done?._count.priceAtBooking ?? 0),
           noShows: noShowCount, nextAppointment: next }];
       });
       rows.sort((a, b) => sort === "spend" ? Number(b.spend) - Number(a.spend) : (b.lastVisit?.getTime() ?? 0) - (a.lastVisit?.getTime() ?? 0));
-      const page = Math.max(1, Number.parseInt(String(req.query.page ?? "1"), 10) || 1);
-      const pageSize = Math.min(50, Math.max(1, Number.parseInt(String(req.query.pageSize ?? "7"), 10) || 7));
       const total = rows.length;
       rows = rows.slice((page - 1) * pageSize, page * pageSize);
       // Only workspace owners/providers can call these routes; phone and spend are not sent to staff routes.
@@ -109,7 +117,7 @@ export function getClient(kind: "business" | "provider") {
       const clientSince = appointments.length ? appointments.reduce((earliest, appointment) =>
         appointment.scheduledStart < earliest ? appointment.scheduledStart : earliest, appointments[0]!.scheduledStart) : null;
       return res.json({ success: true, client: { ...customer, clientSince }, stats: { visits: completed.length, completedVisits: completed.length,
-        spend: spend.toFixed(2), noShows: appointments.filter((appointment) => appointment.status === "NO_SHOW").length,
+        spend: spend.toFixed(2), unknownCompletedPrices: completed.filter(appointment => appointment.priceAtBooking === null).length, noShows: appointments.filter((appointment) => appointment.status === "NO_SHOW").length,
         lastVisit: completed.find((appointment) => appointment.scheduledStart < new Date())?.scheduledStart ?? null,
         nextAppointment: appointments.filter((appointment) => appointment.scheduledStart > new Date() && ["CONFIRMED", "RESCHEDULED"].includes(appointment.status))
           .sort((a, b) => a.scheduledStart.getTime() - b.scheduledStart.getTime())[0]?.scheduledStart ?? null },

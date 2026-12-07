@@ -7,7 +7,7 @@ export default function BusinessClients() {
   const { user } = useAuth();
 
   return (
-    <ClientsPage
+    <ClientsPage key={user?.id}
       kind="business"
       businessName={data?.business?.name ?? ""}
       email={data?.business?.email ?? user?.email ?? ""}

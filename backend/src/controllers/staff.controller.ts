@@ -22,6 +22,15 @@ async function getCurrentStaff(userId: string) {
   });
 }
 
+function staffAppointmentInclude(businessId: string) {
+  return {
+    customer: { select: { firstName: true, lastName: true, privateClientNotes: {
+      where: { businessId }, orderBy: { createdAt: "desc" }, select: { body: true },
+    } } },
+    service: { select: { name: true, durationMinutes: true } },
+  } as const;
+}
+
 function appointmentSummary(appointment: {
   id: string;
   scheduledStart: Date;
@@ -52,7 +61,7 @@ export const getStaffDashboard = async (req: AuthenticatedRequest, res: Response
     const startOfToday = parseBookingDate(bookingDate(now))!;
     const startOfTomorrow = new Date(+startOfToday + DAY_MS);
     const startOfWeek = new Date(+startOfToday - ((bookingWeekday(now) + 6) % 7) * DAY_MS);
-    const [todayAppointments, upcomingAppointments, completedAppointments, cancelledAppointments, appointments] = await Promise.all([
+    const [todayAppointments, upcomingAppointments, completedAppointments, cancelledAppointments, appointments, todayList] = await Promise.all([
       prisma.appointment.count({ where: { staffId: staff.id, status: { not: "CANCELLED" }, scheduledStart: { gte: startOfToday, lt: startOfTomorrow } } }),
       prisma.appointment.count({ where: { staffId: staff.id, scheduledStart: { gte: now }, status: { in: ["CONFIRMED", "RESCHEDULED"] } } }),
       prisma.appointment.count({ where: { staffId: staff.id, scheduledStart: { gte: startOfWeek }, status: "COMPLETED" } }),
@@ -65,11 +74,12 @@ export const getStaffDashboard = async (req: AuthenticatedRequest, res: Response
         },
         orderBy: { scheduledStart: "asc" },
         take: 10,
-        include: {
-          customer: { select: { firstName: true, lastName: true, privateClientNotes: { where: { businessId: staff.businessId }, orderBy: { createdAt: "desc" }, select: { body: true } } } },
-          service: { select: { name: true, durationMinutes: true } },
-        },
+        include: staffAppointmentInclude(staff.businessId),
       }),
+      // Preserve the previous response key with an actual today-only list.
+      prisma.appointment.findMany({ where: { staffId: staff.id, scheduledStart: { gte: startOfToday, lt: startOfTomorrow },
+        status: { in: ["CONFIRMED", "RESCHEDULED"] } }, orderBy: { scheduledStart: "asc" },
+        include: staffAppointmentInclude(staff.businessId) }),
     ]);
 
     return res.status(200).json({
@@ -83,6 +93,7 @@ export const getStaffDashboard = async (req: AuthenticatedRequest, res: Response
       },
       stats: { todayAppointments, upcomingAppointments, completedAppointments, cancelledAppointments },
       appointments: appointments.map(appointmentSummary),
+      todayAppointments: todayList.map(appointmentSummary),
     });
   } catch (error) {
     console.error("Staff dashboard fetch error:", error);
@@ -102,10 +113,7 @@ export const getStaffAppointments = async (req: AuthenticatedRequest, res: Respo
       where: { staffId: staff.id },
       orderBy: { scheduledStart: "desc" },
       take: 300,
-      include: {
-        customer: { select: { firstName: true, lastName: true, privateClientNotes: { where: { businessId: staff.businessId }, orderBy: { createdAt: "desc" }, select: { body: true } } } },
-        service: { select: { name: true, durationMinutes: true } },
-      },
+      include: staffAppointmentInclude(staff.businessId),
     });
 
     return res.status(200).json({ success: true, appointments: appointments.map(appointmentSummary) });

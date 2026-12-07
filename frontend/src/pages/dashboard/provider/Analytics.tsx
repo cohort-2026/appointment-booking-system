@@ -6,5 +6,5 @@ export default function ProviderAnalytics() {
   const businessName = user?.soleProvider?.displayName
     || (user ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "");
 
-  return <AnalyticsPage kind="provider" businessName={businessName} email={user?.email ?? ""} />;
+  return <AnalyticsPage key={user?.id} kind="provider" businessName={businessName} email={user?.email ?? ""} />;
 }

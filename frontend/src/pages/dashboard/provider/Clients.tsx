@@ -6,5 +6,5 @@ export default function ProviderClients() {
   const businessName = user?.soleProvider?.displayName
     || (user ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "");
 
-  return <ClientsPage kind="provider" businessName={businessName} email={user?.email ?? ""} />;
+  return <ClientsPage key={user?.id} kind="provider" businessName={businessName} email={user?.email ?? ""} />;
 }

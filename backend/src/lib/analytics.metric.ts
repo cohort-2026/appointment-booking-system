@@ -1,34 +1,3 @@
-export type AvailabilityWindow = { dayOfWeek: number; startTime: string; endTime: string; active: boolean };
-export type TimeOffInterval = { startsAt: Date; endsAt: Date };
-
-function minutesAfterMidnight(value: string) {
-  const [hour, minute] = value.split(":").map(Number);
-  return hour! * 60 + minute!;
-}
-
-/** Weekly SAST hours less the union of overlapping time-off intervals. */
-export function effectiveAvailabilityMinutes(windows: AvailabilityWindow[], from: Date, toExclusive: Date, timeOff: TimeOffInterval[]) {
-  const fromMs = from.getTime(), toMs = toExclusive.getTime();
-  let total = 0;
-  for (let dayStart = fromMs; dayStart < toMs; dayStart += 86_400_000) {
-    const weekday = new Date(dayStart + 2 * 3_600_000).getUTCDay();
-    for (const window of windows.filter((item) => item.active && item.dayOfWeek === weekday)) {
-      const start = Math.max(fromMs, dayStart + minutesAfterMidnight(window.startTime) * 60_000);
-      const end = Math.min(toMs, dayStart + minutesAfterMidnight(window.endTime) * 60_000);
-      if (end <= start) continue;
-      const overlaps = timeOff.map((item) => [Math.max(start, item.startsAt.getTime()), Math.min(end, item.endsAt.getTime())] as const)
-        .filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
-      let cursor = start;
-      for (const [offStart, offEnd] of overlaps) {
-        if (offStart > cursor) total += offStart - cursor;
-        cursor = Math.max(cursor, offEnd);
-      }
-      if (cursor < end) total += end - cursor;
-    }
-  }
-  return Math.round(total / 60_000);
-}
-
 /** Date-only report boundaries are inclusive SAST calendar days. */
 export function parseSastDateRange(fromValue: string, toValue: string) {
   const validDate = (value: string) => {
@@ -38,7 +7,7 @@ export function parseSastDateRange(fromValue: string, toValue: string) {
   if (!validDate(fromValue) || !validDate(toValue)) return null;
   const from = new Date(`${fromValue}T00:00:00+02:00`);
   const endOfTo = new Date(`${toValue}T00:00:00+02:00`);
-  if (endOfTo < from || endOfTo.getTime() - from.getTime() > 366 * 86_400_000) return null;
+  if (endOfTo < from || endOfTo.getTime() - from.getTime() >= 366 * 86_400_000) return null;
   return { from, to: new Date(endOfTo.getTime() + 86_400_000), fromValue, toValue };
 }
 
@@ -73,6 +42,9 @@ export function calculateCancellationRate(cancellations: number, totalAppointmen
   return totalAppointments ? Math.round((cancellations / totalAppointments) * 1000) / 10 : null;
 }
 
-export function savedAppointmentMinutes(row: { scheduledStart: Date; scheduledEnd: Date | null }) {
-  return row.scheduledEnd ? Math.max(0, (row.scheduledEnd.getTime() - row.scheduledStart.getTime()) / 60_000) : 0;
+export function savedAppointmentMinutes(row: { scheduledStart: Date; scheduledEnd: Date | null }, range?: { from: Date; to: Date }) {
+  if (!row.scheduledEnd) return 0;
+  const start = range ? Math.max(+row.scheduledStart, +range.from) : +row.scheduledStart;
+  const end = range ? Math.min(+row.scheduledEnd, +range.to) : +row.scheduledEnd;
+  return Math.max(0, (end - start) / 60_000);
 }

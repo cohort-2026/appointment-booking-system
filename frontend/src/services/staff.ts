@@ -41,6 +41,7 @@ export type StaffDashboardResponse = {
     cancelledAppointments: number;
   };
   appointments: StaffAppointment[];
+  todayAppointments: StaffAppointment[];
 };
 
 export function fetchStaffDashboard() {

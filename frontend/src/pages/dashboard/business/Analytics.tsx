@@ -7,7 +7,7 @@ export default function BusinessAnalytics() {
   const { user } = useAuth();
 
   return (
-    <AnalyticsPage
+    <AnalyticsPage key={user?.id}
       kind="business"
       businessName={data?.business?.name ?? ""}
       email={data?.business?.email ?? user?.email ?? ""}
