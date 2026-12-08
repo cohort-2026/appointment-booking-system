@@ -68,7 +68,7 @@ export default function AdminDashboard() {
             {jobRunning ? "Running jobs…" : "Run jobs now"}
           </Button>
           {jobResult && (
-            <p role="status">Attempted {jobResult.attempted}. Accepted {jobResult.accepted}. Failed {jobResult.failed}.</p>
+            <p role="status">Reminders: {jobResult.reminders.attempted} attempted, {jobResult.reminders.accepted} accepted, {jobResult.reminders.failed} failed. Review requests: {jobResult.reviewRequests.attempted} attempted, {jobResult.reviewRequests.accepted} accepted, {jobResult.reviewRequests.failed} failed, {jobResult.reviewRequests.skipped} skipped.</p>
           )}
           {jobError && <p role="alert">{jobError}</p>}
         </CardContent>

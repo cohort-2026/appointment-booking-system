@@ -1,6 +1,7 @@
 import { useBusinessDashboard } from "@/context/BusinessDashboardContext";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { DashboardSkeleton } from "@/components/dashboard/DashboardSkeleton";
+import UpgradeRequestPanel from "@/components/subscriptions/UpgradeRequestPanel";
 
 export default function BusinessPackage() {
   const { data, loading, error } = useBusinessDashboard();
@@ -22,12 +23,6 @@ export default function BusinessPackage() {
         </dl> : <p>No active subscription was returned for this account.</p>}
       </CardContent>
     </Card>
-    <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm">
-      <div className="h-1.5 bg-primary" />
-      <CardHeader className="rounded-none border-b border-slate-100 bg-sky-50/50 p-6"><CardTitle>Plan changes and payments</CardTitle></CardHeader>
-      <CardContent className="p-6">
-        <p>Paid upgrades and online payments are unavailable.</p>
-      </CardContent>
-    </Card>
+      <UpgradeRequestPanel kind="business" currentTier={subscription?.tier ?? null} />
   </div>;
 }

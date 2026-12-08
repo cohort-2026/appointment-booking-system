@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { KIND_STYLE } from "@/lib/providerKind";
 import { cn } from "@/lib/utils";
+import { fetchProviderReviews } from "../../../services/bookings";
+import { Star } from "lucide-react";
 
 /** Same provider/booking content in the public layout or the existing customer shell. */
 export default function ProviderProfile({
@@ -21,6 +23,7 @@ export default function ProviderProfile({
 }) {
   const { id } = useParams();
   const [reload, setReload] = useState(0);
+  const [reviews, setReviews] = useState<{ items: Array<{ id: string; rating: number; comment: string | null; ownerReply?: string | null; createdAt: string; customer: { firstName: string; lastName: string | null } }>; average: number | null; total: number }>({ items: [], average: null, total: 0 });
   const [result, setResult] = useState<{
     id: string;
     provider: Provider | null;
@@ -58,6 +61,14 @@ export default function ProviderProfile({
     return () => {
       active = false;
     };
+  }, [id, reload]);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void fetchProviderReviews(id).then(response => { if (active) setReviews({ items: response.reviews, average: response.averageRating, total: response.totalReviews }); })
+      .catch(() => { if (active) setReviews({ items: [], average: null, total: 0 }); });
+    return () => { active = false; };
   }, [id, reload]);
 
   const back = (
@@ -105,6 +116,7 @@ export default function ProviderProfile({
         <>
           <ProfileHeader provider={provider} />
           <BookingJourney provider={provider} dashboard={dashboard} />
+          <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm"><div className="h-1.5 bg-primary" /><CardContent className="p-5 sm:p-6"><div className="flex flex-wrap items-baseline justify-between gap-2"><h2 className="font-heading text-xl font-bold">Customer reviews</h2><p className="text-sm text-muted-foreground">{reviews.average === null ? "No ratings yet" : `${reviews.average.toFixed(1)} / 5 · ${reviews.total} ${reviews.total === 1 ? "review" : "reviews"}`}</p></div>{reviews.items.length > 0 ? <div className="mt-4 divide-y divide-slate-100">{reviews.items.map(review => <article key={review.id} className="space-y-2 py-4 first:pt-0 last:pb-0"><div className="flex flex-wrap items-center justify-between gap-2"><p className="font-semibold text-slate-900">{review.customer.firstName} {review.customer.lastName ?? ""}</p><div className="flex items-center gap-1" aria-label={`${review.rating} out of 5 stars`}>{Array.from({ length: review.rating }, (_, index) => <Star key={index} className="size-3.5 fill-amber-400 text-amber-500" aria-hidden="true" />)}</div></div>{review.comment && <p className="whitespace-pre-wrap text-sm leading-6 text-slate-600">{review.comment}</p>}{review.ownerReply && <div className="rounded-md bg-sky-50 p-3"><p className="text-xs font-semibold text-sky-900">Provider reply</p><p className="mt-1 whitespace-pre-wrap text-sm text-sky-950">{review.ownerReply}</p></div>}</article>)}</div> : <p className="mt-4 text-sm text-muted-foreground">Completed customers can leave the first review.</p>}</CardContent></Card>
         </>
       )}
     </div>

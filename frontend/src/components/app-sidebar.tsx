@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Calendar, CalendarPlus, CreditCard, Home, Settings, Users, Scissors, DollarSign, ShieldCheck, Clock, LogOut } from "lucide-react"
+import { Calendar, CalendarPlus, CreditCard, Home, Settings, Users, Scissors, DollarSign, ShieldCheck, Clock, LogOut, MessageSquareQuote } from "lucide-react"
 import { NavMain } from "./nav-main"
 import { TeamSwitcher } from "./team-switcher"
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarRail } from "@/components/ui/sidebar"
@@ -34,6 +34,7 @@ const getNavItems = (role: UserRole) => {
         { title: "Appointments", url: "/dashboard/business/appointments", icon: <Calendar /> },
         { title: "Team", url: "/dashboard/business/staff", icon: <Users /> },
         { title: "Clients", url: "/dashboard/business/clients", icon: <Users /> },
+        { title: "Reviews", url: "/dashboard/business/reviews", icon: <MessageSquareQuote /> },
         { title: "Services", url: "/dashboard/business/services", icon: <Scissors /> },
         { title: "Analytics", url: "/dashboard/business/analytics", icon: <DollarSign /> },
         { title: "Subscription", url: "/dashboard/business/package", icon: <CreditCard /> },
@@ -44,6 +45,7 @@ const getNavItems = (role: UserRole) => {
         ...common,
         { title: "My Services", url: "/dashboard/provider/services", icon: <Scissors /> },
         { title: "Clients", url: "/dashboard/provider/clients", icon: <Users /> },
+        { title: "Reviews", url: "/dashboard/provider/reviews", icon: <MessageSquareQuote /> },
         { title: "Analytics", url: "/dashboard/provider/analytics", icon: <DollarSign /> },
         { title: "My Availability", url: "/dashboard/provider/availability", icon: <Clock /> },
         { title: "My Profile", url: "/dashboard/provider/profile", icon: <Users /> },
@@ -52,6 +54,9 @@ const getNavItems = (role: UserRole) => {
     case "admin":
       return [
         { title: "Platform Overview", url: "/dashboard/admin", icon: <ShieldCheck /> },
+        { title: "Upgrade Requests", url: "/dashboard/admin/upgrade-requests", icon: <CreditCard /> },
+        { title: "Review Moderation", url: "/dashboard/admin/reviews", icon: <MessageSquareQuote /> },
+        { title: "Upgrade Requests", url: "/dashboard/admin/upgrade-requests", icon: <CreditCard /> },
         { title: "My Profile", url: "/dashboard/admin/profile", icon: <Settings /> },
       ]
   }

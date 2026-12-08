@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import { useAuth } from "../../../hooks/useAuth";
 import { apiFetch } from "../../../services/api";
+import SetupReadinessPanel from "../../../components/setup/SetupReadinessPanel";
 
 const ACCENT_FROM = "#0EA5E9";
 const ACCENT_TO = "#38BDF8";
@@ -167,6 +168,15 @@ export default function BusinessProfilePage() {
   const [address, setAddress] = useState("");
   const [description, setDescription] = useState("");
 
+  const populateForm = (data: BusinessProfile) => {
+    setName(data.name);
+    setCategory(data.category);
+    setEmail(data.email);
+    setPhone(data.phone);
+    setAddress(data.address);
+    setDescription(data.description);
+  };
+
   useEffect(() => {
     if (!user) return;
 
@@ -214,15 +224,6 @@ export default function BusinessProfilePage() {
 
     void loadProfile();
   }, [user, navigate]);
-
-  const populateForm = (data: BusinessProfile) => {
-    setName(data.name);
-    setCategory(data.category);
-    setEmail(data.email);
-    setPhone(data.phone);
-    setAddress(data.address);
-    setDescription(data.description);
-  };
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
@@ -423,6 +424,9 @@ export default function BusinessProfilePage() {
         </header>
 
         <div className="p-4 sm:p-6 lg:p-8">
+          <div className="mb-6">
+            <SetupReadinessPanel kind="business" />
+          </div>
           <div className="grid gap-8 lg:grid-cols-3">
             {/* Left 2 Columns: Edit Form (With Skeletons) */}
             <div className="lg:col-span-2">

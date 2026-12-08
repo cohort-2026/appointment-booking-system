@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Router } from "express";
 import { sendTomorrowReminders } from "../services/appointment-reminders.service.js";
+import { processReviewRequestOutbox } from "../services/review-request.service.js";
 
 export const appointmentRemindersRoutes: ReturnType<typeof Router> = Router();
 
@@ -13,7 +14,8 @@ appointmentRemindersRoutes.get("/daily", async (req, res) => {
     return res.status(401).json({ success: false, message: "Unauthorized" });
   }
   try {
-    return res.json({ success: true, ...await sendTomorrowReminders() });
+    const [reminders, reviewRequests] = await Promise.all([sendTomorrowReminders(), processReviewRequestOutbox()]);
+    return res.json({ success: true, reminders, reviewRequests });
   } catch {
     console.error("Daily appointment reminders failed");
     return res.status(500).json({ success: false, message: "Reminder job failed" });

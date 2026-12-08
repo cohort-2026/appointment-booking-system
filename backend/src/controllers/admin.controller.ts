@@ -3,6 +3,7 @@ import type { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import prisma from "../lib/prisma.js";
 import { bookingMonthBounds } from "../lib/time.js";
 import { sendTomorrowReminders } from "../services/appointment-reminders.service.js";
+import { processReviewRequestOutbox } from "../services/review-request.service.js";
 
 const OUTBOX_STATUSES = ["PENDING", "PROCESSING", "SENT", "FAILED", "SKIPPED"] as const;
 type OutboxStatus = (typeof OUTBOX_STATUSES)[number];
@@ -108,8 +109,8 @@ const getAdminOutbox = async (req: AuthenticatedRequest, res: Response) => {
 
 const runAdminJobs = async (_req: AuthenticatedRequest, res: Response) => {
   try {
-    const result = await runReminders();
-    return res.status(200).json({ success: true, ...result });
+    const [reminders, reviewRequests] = await Promise.all([runReminders(), processReviewRequestOutbox()]);
+    return res.status(200).json({ success: true, reminders, reviewRequests });
   } catch (error) {
     console.error("Admin manual job error:", error);
     return res.status(500).json({

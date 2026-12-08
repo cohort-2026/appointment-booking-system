@@ -213,7 +213,7 @@ export const getPublicProvider = async (req: PublicRequest, res: PublicResponse)
   try {
     if (kind === "sole") {
       const provider = await prisma.soleProvider.findFirst({
-        where: { id, user: { isVerified: true }, services: { some: { active: true } } },
+        where: { OR: [{ id }, { slug: id }], user: { isVerified: true }, services: { some: { active: true } } },
         select: {
           id: true,
           displayName: true,
@@ -235,7 +235,7 @@ export const getPublicProvider = async (req: PublicRequest, res: PublicResponse)
 
     const business = await prisma.business.findFirst({
       where: {
-        id,
+        OR: [{ id }, { slug: id }],
         owner: { isVerified: true },
       },
       include: publicBusinessInclude,
@@ -261,11 +261,11 @@ export const getPublicProviderReviews = async (req: PublicRequest, res: PublicRe
   try {
     const provider = kind === "sole"
       ? await prisma.soleProvider.findFirst({
-        where: { id, user: { isVerified: true }, services: { some: { active: true } } },
+        where: { OR: [{ id }, { slug: id }], user: { isVerified: true }, services: { some: { active: true } } },
         select: { id: true },
       })
       : await prisma.business.findFirst({
-        where: { id, owner: { isVerified: true } },
+        where: { OR: [{ id }, { slug: id }], owner: { isVerified: true } },
         select: { id: true },
       });
     if (!provider) return res.status(404).json({ success: false, message: "Provider not found" });
@@ -276,7 +276,7 @@ export const getPublicProviderReviews = async (req: PublicRequest, res: PublicRe
         appointment: kind === "sole" ? { soleProviderId: id } : { businessId: id },
       },
       select: {
-        id: true, rating: true, comment: true, createdAt: true,
+        id: true, rating: true, comment: true, ownerReply: true, repliedAt: true, createdAt: true,
         appointment: { select: { customer: { select: { firstName: true, lastName: true } } } },
       },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -312,9 +312,20 @@ export const getPublicProviderAvailability = async (req: PublicRequest, res: Pub
   }
 
   try {
+    const publicOwner = kind === "sole"
+      ? await prisma.soleProvider.findFirst({
+        where: { OR: [{ id }, { slug: id }], user: { isVerified: true }, services: { some: { active: true } } },
+        select: { id: true },
+      })
+      : await prisma.business.findFirst({
+        where: { OR: [{ id }, { slug: id }], owner: { isVerified: true } },
+        select: { id: true },
+      });
+    if (!publicOwner) return res.status(404).json({ success: false, message: "Provider not found" });
+
     const availability = await resolveBookingAvailability(prisma, {
       providerKind: kind,
-      providerId: id,
+      providerId: publicOwner.id,
       serviceId,
       date,
       ...(staffId ? { staffId } : {}),

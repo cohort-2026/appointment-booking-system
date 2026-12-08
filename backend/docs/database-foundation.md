@@ -67,13 +67,17 @@ most one OPEN request per provider. Partial unique indexes enforce the last rule
 An admin decision must validate current subscription/target type and update the
 subscription atomically. These rules are not supplied by a table. Approval is not
 proof of payment. Keep the existing paid-upgrade protection until replacing it
-with the agreed workflow. Capacity counting and eligibility are agreed with Member 1.
+with the agreed workflow. Booking capacity uses the current ACTIVE or GRACE_PERIOD
+subscription limit, falling back to its package limit. Sole-provider capacity is
+shared across the provider; business capacity is per assigned staff member. Every
+non-cancelled appointment on the SAST calendar day counts, including completed and
+no-show appointments. Customer daily booking limits remain a separate active-only rule.
 
-The migration backfills slugs for existing providers. New registration code is
-unchanged and can leave slug null. Add allocation/unique-conflict handling in the
-existing registration/setup path later. Slugs are unique per provider table; the
-public URL needs explicit kind or distinct namespaces. Slug edit restrictions and
-onboarding timestamps require domain logic. A slug does not prove readiness.
+The migration backfills existing slugs; setup readiness allocates a normalized,
+collision-checked initial slug for new profiles without consuming the one allowed
+user edit. Public links include the provider kind and continue to accept legacy IDs.
+Readiness is derived from profile details, email verification, services/staff, and
+opening hours. A public link does not itself bypass the existing visibility rules.
 
 ## Member 4: database handoff
 

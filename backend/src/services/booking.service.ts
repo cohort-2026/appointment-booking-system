@@ -144,6 +144,33 @@ export type CreateMultipleBookingsInput = Omit<CreateBookingInput, "startsAt"> &
 export const MAX_BOOKING_SLOTS = 12;
 export const MAX_DAILY_CUSTOMER_APPOINTMENTS = 3;
 
+export async function requireProviderDailyCapacity(db: DatabaseClient, input: {
+  providerKind: "sole" | "business"; providerId: string; staffId?: string; startsAt: Date; count: number;
+}) {
+  const resourceWhere = input.providerKind === "sole"
+    ? { soleProviderId: input.providerId }
+    : { businessId: input.providerId };
+  const subscription = await db.providerSubscription.findFirst({
+    where: { ...resourceWhere, status: { in: ["ACTIVE", "GRACE_PERIOD"] } },
+    orderBy: { createdAt: "desc" },
+    select: { dailyAppointmentLimit: true, package: { select: { dailyAppointmentLimit: true } } },
+  });
+  const limit = subscription?.dailyAppointmentLimit ?? subscription?.package.dailyAppointmentLimit ?? null;
+  if (limit === null) return;
+  if (input.providerKind === "business" && !input.staffId)
+    throw new BookingError("A staff member is required to check business booking capacity", 400);
+  const date = bookingDate(input.startsAt);
+  const startOfDay = parseBookingDate(date)!;
+  const existing = await db.appointment.count({ where: {
+    ...resourceWhere,
+    ...(input.providerKind === "business" ? { staffId: input.staffId } : {}),
+    status: { not: "CANCELLED" },
+    scheduledStart: { gte: startOfDay, lt: new Date(startOfDay.getTime() + DAY_MS) },
+  } });
+  if (existing + input.count > limit)
+    throw new BookingError(`This provider has reached the daily limit of ${limit} appointments for ${date}.`, 409);
+}
+
 export async function requireCustomerDailyCapacity(db: DatabaseClient, customerId: string, startsAt: Date, count: number, excludeAppointmentId?: string) {
   const date = bookingDate(startsAt);
   const day = parseBookingDate(date)!;
@@ -185,6 +212,8 @@ export async function createMultipleBookings(input: CreateMultipleBookingsInput,
       if (dayStarts.some(start => !availability.slots.some(slot => slot.startsAt === start.toISOString() && slot.status === "AVAILABLE"))) {
         throw new BookingError("That time is no longer available. Choose another slot.", 409);
       }
+      await requireProviderDailyCapacity(tx, { providerKind: input.providerKind, providerId: input.providerId,
+        ...(input.staffId ? { staffId: input.staffId } : {}), startsAt: dayStarts[0]!, count: input.mode === "combined" ? 1 : dayStarts.length });
       await requireCustomerDailyCapacity(tx, input.customerId, dayStarts[0]!, input.mode === "combined" ? 1 : dayStarts.length);
     }
     const { service } = availabilityByDate.get(date)!;

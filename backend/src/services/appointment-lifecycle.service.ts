@@ -20,6 +20,7 @@ export const customerAppointmentInclude = {
       oldStaffId: true, newStaffId: true,
     },
   },
+  review: { select: { id: true, rating: true, comment: true, createdAt: true, updatedAt: true } },
 } satisfies Prisma.AppointmentInclude;
 
 export type CustomerAppointment = Prisma.AppointmentGetPayload<{ include: typeof customerAppointmentInclude }>;
@@ -91,13 +92,14 @@ export async function saveAppointmentTransition(
   const scheduledStart = moved ? change.startsAt : appointment.scheduledStart;
   const scheduledEnd = moved ? change.endsAt : appointment.scheduledEnd;
   const staffId = moved && change.staffId !== undefined ? change.staffId : appointment.staffId;
+  const reviewRequestDueAt = change.type === "COMPLETED" ? new Date(now.getTime() + 24 * 60 * 60 * 1000) : null;
   const fields = change.type === "CANCELLED"
     ? { cancelledAt: now, cancelledBy: actor.role, cancellationReason: reason }
     : moved ? {
       scheduledStart, scheduledEnd, staffId, rescheduleCount: { increment: 1 },
       reminderSentAt: +scheduledStart === +appointment.scheduledStart ? appointment.reminderSentAt : null,
       priceAtBooking: bookedPrice(appointment),
-    } : {};
+    } : change.type === "COMPLETED" ? { reviewRequestDueAt } : {};
   const eventId = randomUUID();
   const saved = await tx.appointment.update({
     where: { id: appointment.id },
@@ -113,6 +115,13 @@ export async function saveAppointmentTransition(
     },
     include: customerAppointmentInclude,
   });
+  if (change.type === "COMPLETED" && reviewRequestDueAt) {
+    await tx.outboxMessage.create({ data: {
+      appointmentId: appointment.id, appointmentEventId: eventId, kind: "REVIEW_REQUEST",
+      recipient: appointment.customer.email, deduplicationKey: `review-request:${appointment.id}`,
+      scheduledStart, availableAt: reviewRequestDueAt, updatedAt: now,
+    } });
+  }
   return { appointment: saved, eventId };
 }
 

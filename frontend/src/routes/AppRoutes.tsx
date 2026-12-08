@@ -15,6 +15,7 @@ import VerifyEmail from "../pages/public/VerifyEmail";
 import ForgotPassword from "../pages/public/ForgotPassword";
 import ResetPassword from "../pages/public/ResetPassword";
 import AcceptStaffInvitation from "../pages/public/AcceptStaffInvitation";
+import ReviewRequest from "../pages/public/ReviewRequest";
 
 // Provider discovery & Registration
 import Providers from "../pages/public/providers/Providers";
@@ -53,6 +54,7 @@ import BusinessAnalytics from "../pages/dashboard/business/Analytics";
 import BusinessClients from "../pages/dashboard/business/Clients";
 import ProviderAnalytics from "../pages/dashboard/provider/Analytics";
 import ProviderClients from "../pages/dashboard/provider/Clients";
+import ReviewManagementPage from "../pages/shared/ReviewManagementPage";
 
 // Other dashboards
 import StaffOverview from "../pages/dashboard/staff/Overview";
@@ -61,6 +63,7 @@ import StaffAvailability from "../pages/dashboard/staff/Availability";
 import StaffProfile from "../pages/dashboard/staff/Profile";
 import AdminDashboard from "../pages/dashboard/admin/Dashboard";
 import AdminProfile from "../pages/dashboard/admin/Profile";
+import AdminUpgradeRequests from "../pages/dashboard/admin/UpgradeRequests";
 
 export default function AppRoutes() {
   return (
@@ -76,6 +79,7 @@ export default function AppRoutes() {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />
         <Route path="/accept-staff-invitation" element={<AcceptStaffInvitation />} />
+        <Route path="/review/:token" element={<ReviewRequest />} />
         <Route path="/about" element={<About />} />
         <Route path="/contact" element={<Contact />} />
         <Route path="/providers" element={<Providers />} />
@@ -123,6 +127,7 @@ export default function AppRoutes() {
         <Route path="appointments" element={<BusinessAppointments />} />
         <Route path="analytics" element={<BusinessAnalytics />} />
         <Route path="clients" element={<BusinessClients />} />
+        <Route path="reviews" element={<ReviewManagementPage kind="business" />} />
         <Route path="package" element={<BusinessPackage />} />
         <Route path="package/plans" element={<UpgradePlans />} />
         <Route path="package/checkout" element={<PackageCheckout />} />
@@ -146,6 +151,7 @@ export default function AppRoutes() {
         <Route path="appointments" element={<Appointments />} />
         <Route path="analytics" element={<ProviderAnalytics />} />
         <Route path="clients" element={<ProviderClients />} />
+        <Route path="reviews" element={<ReviewManagementPage kind="provider" />} />
         <Route path="availability" element={<Availability />} />
         <Route path="availability/edit" element={<Availability editMode />} />
         <Route path="profile" element={<ProviderProfilePage />} />
@@ -181,6 +187,8 @@ export default function AppRoutes() {
         }
       >
         <Route index element={<AdminDashboard />} />
+        <Route path="reviews" element={<ReviewManagementPage kind="admin" />} />
+        <Route path="upgrade-requests" element={<AdminUpgradeRequests />} />
         <Route path="profile" element={<AdminProfile />} />
         {/* Add more admin routes here as needed */}
       </Route>

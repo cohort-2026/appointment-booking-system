@@ -1,7 +1,7 @@
 // src/components/reviews/ReviewForm.tsx
 
 import { useState } from "react";
-import { createReview } from "@/services/bookings"; // <-- Import the new function
+import { createReview, updateReview } from "@/services/bookings";
 import { StarRating } from "./StarRating";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -10,11 +10,12 @@ import { toast } from "react-hot-toast";
 interface ReviewFormProps {
   appointmentId: string;
   onSuccess: () => void;
+  existingReview?: { id: string; rating: number; comment: string | null };
 }
 
-export function ReviewForm({ appointmentId, onSuccess }: ReviewFormProps) {
-  const [rating, setRating] = useState(5);
-  const [comment, setComment] = useState("");
+export function ReviewForm({ appointmentId, onSuccess, existingReview }: ReviewFormProps) {
+  const [rating, setRating] = useState(existingReview?.rating ?? 5);
+  const [comment, setComment] = useState(existingReview?.comment ?? "");
   const [loading, setLoading] = useState(false);
   const commentLength = Array.from(comment).length;
   const commentTooLong = commentLength > 500;
@@ -25,8 +26,9 @@ export function ReviewForm({ appointmentId, onSuccess }: ReviewFormProps) {
     setLoading(true);
     try {
       // Use the clean function instead of raw apiFetch
-      await createReview({ appointmentId, rating, comment });
-      toast.success("Thank you for your review!");
+      if (existingReview) await updateReview(existingReview.id, { rating, comment });
+      else await createReview({ appointmentId, rating, comment });
+      toast.success(existingReview ? "Your review has been updated." : "Thank you for your review!");
       onSuccess();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to submit review");
@@ -57,7 +59,7 @@ export function ReviewForm({ appointmentId, onSuccess }: ReviewFormProps) {
         </p>
       </div>
       <Button type="submit" disabled={loading || commentTooLong} className="w-full bg-sky-600 hover:bg-sky-700">
-        {loading ? "Submitting..." : "Submit Review"}
+        {loading ? "Saving..." : existingReview ? "Save review" : "Submit Review"}
       </Button>
     </form>
   );
