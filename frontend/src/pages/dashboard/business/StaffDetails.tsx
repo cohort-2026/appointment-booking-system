@@ -26,6 +26,7 @@ type StaffView = {
   id: string;
   name: string;
   title: string;
+  titleRaw: string;
   email: string;
   phone: string;
   active: boolean;
@@ -114,6 +115,7 @@ const normalizeStaff = (raw: Record<string, unknown>): { view: StaffView; servic
       id: str(raw.id),
       name,
       title: str(raw.title) || str(raw.role),
+      titleRaw: str(raw.title),
       email: str(raw.email) || str(user.email),
       phone: str(raw.phone) || str(user.phone),
       active: raw.active !== false,
@@ -190,6 +192,11 @@ export default function StaffDetails() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
+  const [titleDraft, setTitleDraft] = useState("");
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [confirmingDeactivate, setConfirmingDeactivate] = useState(false);
+  const [statusConflicts, setStatusConflicts] = useState<Conflict[]>([]);
+
   const timeOffPath = `/business/staff/${id}/time-off`;
 
   const fetchTimeOff = async () => {
@@ -228,6 +235,7 @@ export default function StaffDetails() {
         const normalized = normalizeStaff(staffRes.staff);
         setAllServices(svcRes.services ?? []);
         setStaff(normalized.view);
+        setTitleDraft(normalized.view.titleRaw);
         setAssignedIds(normalized.serviceIds);
         setSchedule(rulesToSchedule(hoursRes.schedule ?? []));
         setBusinessSchedule(rulesToSchedule(hoursRes.businessSchedule ?? []));
@@ -244,6 +252,40 @@ export default function StaffDetails() {
     void loadData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, user, navigate, reloadKey]);
+
+  const patchStaff = async (body: { title?: string | null; active?: boolean }): Promise<boolean> => {
+    if (!staff) return false;
+    setSavingProfile(true);
+    setStatusConflicts([]);
+    try {
+      const res = await apiFetch<{ success: boolean; staff: Record<string, unknown> }>(
+        `/business/staff/${staff.id}`,
+        { method: "PATCH", body: JSON.stringify(body) }
+      );
+      const updated = normalizeStaff(res.staff);
+      setStaff(updated.view);
+      setTitleDraft(updated.view.titleRaw);
+      return true;
+    } catch (err) {
+      setStatusConflicts(conflictsFrom(err));
+      toast.error(messageFrom(err, "Could not update this staff member."));
+      return false;
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSaveTitle = async () => {
+    const next = titleDraft.trim();
+    if (await patchStaff({ title: next || null })) toast.success("Job title saved.");
+  };
+
+  const handleSetActive = async (next: boolean) => {
+    setConfirmingDeactivate(false);
+    if (await patchStaff({ active: next })) {
+      toast.success(next ? "Staff member reactivated." : "Staff member deactivated.");
+    }
+  };
 
   const toggleService = (serviceId: string) => {
     setAssignedIds((prev) =>
@@ -452,6 +494,90 @@ export default function StaffDetails() {
           >
             ← Back to Team Roster
           </button>
+        </div>
+
+        {/* Role and status */}
+        <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <h2 className="text-lg font-bold text-slate-900">Role and Status</h2>
+          <div className="mt-4 grid gap-6 md:grid-cols-2">
+            <div>
+              <label htmlFor="staff-title" className="text-xs font-semibold text-slate-700">
+                Job title
+              </label>
+              <div className="mt-1 flex gap-2">
+                <input
+                  id="staff-title"
+                  type="text"
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  placeholder="e.g. Senior Stylist"
+                  className="w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm text-slate-800 outline-none focus:border-[#0EA5E9]"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveTitle}
+                  disabled={savingProfile || titleDraft.trim() === staff.titleRaw}
+                  className="rounded-xl bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                >
+                  Save
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-semibold text-slate-700">Status</p>
+              <p className="mt-1 text-xs text-slate-500">
+                {staff.active
+                  ? "Active: customers can book this person."
+                  : "Inactive: customers cannot book this person."}
+              </p>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                {staff.active ? (
+                  confirmingDeactivate ? (
+                    <>
+                      <span className="text-xs text-slate-600">
+                        Existing appointments must be moved first. Deactivate?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleSetActive(false)}
+                        disabled={savingProfile}
+                        className="rounded-xl bg-red-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                      >
+                        Yes, deactivate
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingDeactivate(false)}
+                        className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingDeactivate(true)}
+                      disabled={savingProfile}
+                      className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    >
+                      Deactivate
+                    </button>
+                  )
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => handleSetActive(true)}
+                    disabled={savingProfile}
+                    className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                  >
+                    Reactivate
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+          <ConflictList items={statusConflicts} timeZone={zone} />
         </div>
 
         {/* 2-Column Settings Layout */}
