@@ -1,6 +1,6 @@
 import { sastDate, formatSast } from "../../../lib/bookingTime";
 import AppointmentHistoryDrawer from "../../../components/booking/AppointmentHistoryDrawer";
-import BusinessDayCalendar from "../../../components/calendar/BusinessDayCalendar";
+import BusinessCalendar from "../../../components/calendar/BusinessCalendar";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -326,7 +326,7 @@ export default function BusinessAppointments() {
           </div>
 
           {view === "CALENDAR" ? (
-            <BusinessDayCalendar />
+            <BusinessCalendar />
           ) : (
             <>
               {/* Filter Bar */}
