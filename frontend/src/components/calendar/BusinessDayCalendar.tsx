@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { apiFetch } from "../../services/api";
+import AppointmentDialog from "./AppointmentDialog";
 
 type CalStaff = { id: string; name: string; title: string | null; active: boolean };
 type Block = { startsAt: string; endsAt: string; staffId: string | null };
@@ -13,6 +14,7 @@ type CalAppointment = {
   status: string;
   customerName: string;
   serviceName: string;
+  rescheduleCount: number;
 };
 
 type CalendarResponse = {
@@ -32,8 +34,7 @@ const MIN_BLOCK_PX = 20;
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
-// ASSUMPTION: appointment field names from the calendar endpoint. If blocks show wrong
-// names or times, adjust only this function.
+// Field names come from the calendar endpoint's appointment summary.
 const normalizeAppointment = (raw: Record<string, unknown>): CalAppointment => {
   const startsAt = str(raw.scheduledStart) || str(raw.startsAt) || str(raw.start);
   let endsAt = str(raw.scheduledEnd) || str(raw.endsAt) || str(raw.end);
@@ -57,6 +58,7 @@ const normalizeAppointment = (raw: Record<string, unknown>): CalAppointment => {
     status: str(raw.status).toUpperCase(),
     customerName,
     serviceName: str(raw.serviceName) || str(service.name) || "Appointment",
+    rescheduleCount: Number(raw.rescheduleCount ?? 0) || 0,
   };
 };
 
@@ -91,17 +93,14 @@ const timeLabel = (iso: string, timeZone: string): string =>
 
 const hourLabel = (h: number): string => `${String(h).padStart(2, "0")}:00`;
 
-export default function BusinessDayCalendar({
-  onSelectAppointment,
-}: {
-  onSelectAppointment?: (appointmentId: string) => void;
-}) {
+export default function BusinessDayCalendar() {
   const [date, setDate] = useState(() => todayIn(BUSINESS_TZ));
   const [data, setData] = useState<CalendarResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [selected, setSelected] = useState<CalAppointment | null>(null);
 
   useEffect(() => {
     const timer = setInterval(() => setNowMs(Date.now()), 60_000);
@@ -325,7 +324,7 @@ export default function BusinessDayCalendar({
                       <button
                         key={a.id}
                         type="button"
-                        onClick={() => onSelectAppointment?.(a.id)}
+                        onClick={() => setSelected(a)}
                         aria-label={`${a.serviceName} for ${a.customerName}, ${timeLabel(a.startsAt, timeZone)} to ${timeLabel(a.endsAt, timeZone)}, ${a.status.toLowerCase()}`}
                         className={`absolute inset-x-1 overflow-hidden rounded-md border px-2 py-1 text-left text-[11px] leading-tight shadow-sm transition hover:brightness-95 ${statusStyle(a.status)}`}
                         style={{ top, height }}
@@ -351,6 +350,15 @@ export default function BusinessDayCalendar({
             })}
           </div>
         </div>
+      )}
+
+      {selected && (
+        <AppointmentDialog
+          appointment={selected}
+          staffName={staff.find((m) => m.id === selected.staffId)?.name ?? ""}
+          onClose={() => setSelected(null)}
+          onChanged={() => setReloadKey((k) => k + 1)}
+        />
       )}
     </section>
   );
