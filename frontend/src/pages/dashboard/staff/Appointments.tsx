@@ -101,6 +101,7 @@ export default function StaffAppointments() {
                     <div className="min-w-0">
                       <p className="font-semibold text-slate-900">{appointment.customerName}</p>
                       {appointment.customerNotes && <p className="mt-1 text-xs text-amber-800">Client booking note · {formatBookingDate(appointment.startsAt)}: {appointment.customerNotes}</p>}
+                      {appointment.clientNotes.length > 0 && <p className="mt-1 text-xs text-amber-800">Private client note: {appointment.clientNotes.join(" · ")}</p>}
                       <p className="mt-1 text-sm text-slate-600">{appointment.service} · {appointment.durationMinutes} min</p>
                       <time className="mt-1 block text-xs text-slate-500">{formatDateTime(appointment.startsAt)}</time>
                     </div>

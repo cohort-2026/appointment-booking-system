@@ -70,6 +70,7 @@ export default function StaffOverview() {
                   <p className="text-sm text-slate-500">{appointment.service} · {appointment.durationMinutes} min</p>
                   <time className="mt-1 block text-xs text-slate-500">{formatDateTime(appointment.startsAt)}</time>
                   {appointment.customerNotes && <p className="mt-1 text-xs text-amber-800">Customer booking note · {formatBookingDate(appointment.startsAt)}: {appointment.customerNotes}</p>}
+                  {appointment.clientNotes.length > 0 && <p className="mt-1 text-xs text-amber-800">Private client note: {appointment.clientNotes.join(" · ")}</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="w-fit rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">{appointment.status.toLowerCase().replaceAll("_", " ")}</span>

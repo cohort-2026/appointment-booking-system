@@ -86,12 +86,12 @@ all users, add a second customer store, or expose notes through customer APIs.
 ClientNote stores one businessId/soleProviderId, customerId, authorUserId, body
 (max 1000) and createdAt. Body must be nonempty. Derive provider and author from
 the session, validate the customer's provider relationship, and select safe fields.
-Foreign keys do not enforce that relationship or user roles. Private client notes
-are visible only to the business owner or sole provider for that workspace; staff
-appointment responses exclude them. Staff may receive customer-provided booking
-notes attached to their assigned appointment. Revisit staff access only with an
-explicit product decision and corresponding authorization checks; ADMIN is not
-blanket private-note access.
+Foreign keys do not enforce that relationship or user roles. Owners manage private
+client notes within their own business or sole-provider workspace. Staff can read
+business-scoped client notes only through appointments assigned to them in that
+business; staff appointment queries filter by both staffId and businessId. Customer
+booking notes remain a separate field. Customer responses never include internal
+client notes, and ADMIN is not blanket private-note access.
 
 Reuse bookedDurationMinutes/bookedPrice for documented legacy snapshot fallbacks.
 Use saved values for historical reports; unknown price remains unknown. Recorded

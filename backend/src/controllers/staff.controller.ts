@@ -22,9 +22,11 @@ async function getCurrentStaff(userId: string) {
   });
 }
 
-function staffAppointmentInclude() {
+function staffAppointmentInclude(businessId: string) {
   return {
-    customer: { select: { firstName: true, lastName: true } },
+    customer: { select: { firstName: true, lastName: true, privateClientNotes: {
+      where: { businessId }, orderBy: { createdAt: "desc" }, select: { body: true },
+    } } },
     service: { select: { name: true, durationMinutes: true } },
   } as const;
 }
@@ -35,7 +37,7 @@ function appointmentSummary(appointment: {
   scheduledEnd: Date | null;
   status: string;
   customerNotes: string | null;
-  customer: { firstName: string; lastName: string | null };
+  customer: { firstName: string; lastName: string | null; privateClientNotes: Array<{ body: string }> };
   service: { name: string; durationMinutes: number };
 }) {
   return {
@@ -44,6 +46,7 @@ function appointmentSummary(appointment: {
     status: appointment.status,
     customerName: `${appointment.customer.firstName} ${appointment.customer.lastName ?? ""}`.trim(),
     customerNotes: appointment.customerNotes,
+    clientNotes: appointment.customer.privateClientNotes.map(note => note.body),
     service: appointment.service.name,
     durationMinutes: bookedDurationMinutes(appointment),
   };
@@ -59,24 +62,25 @@ export const getStaffDashboard = async (req: AuthenticatedRequest, res: Response
     const startOfTomorrow = new Date(+startOfToday + DAY_MS);
     const startOfWeek = new Date(+startOfToday - ((bookingWeekday(now) + 6) % 7) * DAY_MS);
     const [todayAppointments, upcomingAppointments, completedAppointments, cancelledAppointments, appointments, todayList] = await Promise.all([
-      prisma.appointment.count({ where: { staffId: staff.id, status: { not: "CANCELLED" }, scheduledStart: { gte: startOfToday, lt: startOfTomorrow } } }),
-      prisma.appointment.count({ where: { staffId: staff.id, scheduledStart: { gte: now }, status: { in: ["CONFIRMED", "RESCHEDULED"] } } }),
-      prisma.appointment.count({ where: { staffId: staff.id, scheduledStart: { gte: startOfWeek }, status: "COMPLETED" } }),
-      prisma.appointment.count({ where: { staffId: staff.id, scheduledStart: { gte: startOfWeek }, status: "CANCELLED" } }),
+      prisma.appointment.count({ where: { staffId: staff.id, businessId: staff.businessId, status: { not: "CANCELLED" }, scheduledStart: { gte: startOfToday, lt: startOfTomorrow } } }),
+      prisma.appointment.count({ where: { staffId: staff.id, businessId: staff.businessId, scheduledStart: { gte: now }, status: { in: ["CONFIRMED", "RESCHEDULED"] } } }),
+      prisma.appointment.count({ where: { staffId: staff.id, businessId: staff.businessId, scheduledStart: { gte: startOfWeek }, status: "COMPLETED" } }),
+      prisma.appointment.count({ where: { staffId: staff.id, businessId: staff.businessId, scheduledStart: { gte: startOfWeek }, status: "CANCELLED" } }),
       prisma.appointment.findMany({
         where: {
           staffId: staff.id,
+          businessId: staff.businessId,
           scheduledStart: { gte: now },
           status: { in: ["CONFIRMED", "RESCHEDULED"] },
         },
         orderBy: { scheduledStart: "asc" },
         take: 10,
-        include: staffAppointmentInclude(),
+        include: staffAppointmentInclude(staff.businessId),
       }),
       // Preserve the previous response key with an actual today-only list.
-      prisma.appointment.findMany({ where: { staffId: staff.id, scheduledStart: { gte: startOfToday, lt: startOfTomorrow },
+      prisma.appointment.findMany({ where: { staffId: staff.id, businessId: staff.businessId, scheduledStart: { gte: startOfToday, lt: startOfTomorrow },
         status: { in: ["CONFIRMED", "RESCHEDULED"] } }, orderBy: { scheduledStart: "asc" },
-        include: staffAppointmentInclude() }),
+        include: staffAppointmentInclude(staff.businessId) }),
     ]);
 
     return res.status(200).json({
@@ -107,10 +111,10 @@ export const getStaffAppointments = async (req: AuthenticatedRequest, res: Respo
     if (!staff) return res.status(404).json({ success: false, message: "Staff profile not found" });
 
     const appointments = await prisma.appointment.findMany({
-      where: { staffId: staff.id },
+      where: { staffId: staff.id, businessId: staff.businessId },
       orderBy: { scheduledStart: "desc" },
       take: 300,
-      include: staffAppointmentInclude(),
+      include: staffAppointmentInclude(staff.businessId),
     });
 
     return res.status(200).json({ success: true, appointments: appointments.map(appointmentSummary) });

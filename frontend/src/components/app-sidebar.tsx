@@ -56,7 +56,6 @@ const getNavItems = (role: UserRole) => {
         { title: "Platform Overview", url: "/dashboard/admin", icon: <ShieldCheck /> },
         { title: "Upgrade Requests", url: "/dashboard/admin/upgrade-requests", icon: <CreditCard /> },
         { title: "Review Moderation", url: "/dashboard/admin/reviews", icon: <MessageSquareQuote /> },
-        { title: "Upgrade Requests", url: "/dashboard/admin/upgrade-requests", icon: <CreditCard /> },
         { title: "My Profile", url: "/dashboard/admin/profile", icon: <Settings /> },
       ]
   }

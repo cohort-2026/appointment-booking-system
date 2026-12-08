@@ -8,6 +8,7 @@ export type StaffAppointment = {
   status: StaffAppointmentStatus;
   customerName: string;
   customerNotes: string | null;
+  clientNotes: string[];
   service: string;
   durationMinutes: number;
 };
