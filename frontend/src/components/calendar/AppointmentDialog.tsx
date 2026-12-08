@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { ApiError, apiFetch } from "../../services/api";
+import type { BookingSlot } from "../../services/bookings";
 
 export type DialogAppointment = {
   id: string;
@@ -20,7 +21,7 @@ type OptionsResponse = {
   timeZone: string;
   staff: unknown[];
   selectedStaffId?: string | null;
-  slots: unknown[];
+  slots: BookingSlot[];
   unavailableReason?: string | null;
 };
 
@@ -31,8 +32,7 @@ const MOVABLE_STATUSES = ["CONFIRMED", "RESCHEDULED"];
 const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
 
-// ASSUMPTION: field names inside the staff and slot lists of the options response.
-// If the staff dropdown or slot buttons look wrong, adjust these two functions only.
+// Staff labels come from the replacement-options response.
 const normalizeStaffOption = (raw: unknown): StaffOption => {
   const o = obj(raw);
   const user = obj(o.user);
@@ -44,12 +44,6 @@ const normalizeStaffOption = (raw: unknown): StaffOption => {
       [str(o.firstName ?? user.firstName), str(o.lastName ?? user.lastName)].filter(Boolean).join(" ") ||
       "Staff",
   };
-};
-
-const normalizeSlot = (raw: unknown): string => {
-  if (typeof raw === "string") return raw;
-  const o = obj(raw);
-  return str(o.startsAt) || str(o.start) || str(o.time);
 };
 
 const dateIn = (iso: string, timeZone: string): string =>
@@ -105,6 +99,7 @@ export default function AppointmentDialog({
     const load = async () => {
       setLoadingOptions(true);
       setOptionsError(null);
+      setOptions(null);
       setSlot(null);
       try {
         const query = `date=${encodeURIComponent(date)}${staffId ? `&staffId=${encodeURIComponent(staffId)}` : ""}`;
@@ -125,12 +120,13 @@ export default function AppointmentDialog({
   }, [step, date, staffId, reloadKey, appointment.id]);
 
   const staffOptions = (options?.staff ?? []).map(normalizeStaffOption).filter((s) => s.id);
-  const slots = (options?.slots ?? []).map(normalizeSlot).filter(Boolean);
+  const slots = options?.slots ?? [];
+  const selectedSlotAvailable = slots.some((candidate) => candidate.startsAt === slot && candidate.status === "AVAILABLE");
   const effectiveStaffId = options?.selectedStaffId ?? staffId;
   const effectiveStaffName = staffOptions.find((s) => s.id === effectiveStaffId)?.name ?? staffName;
 
   const handleMove = async () => {
-    if (!slot) return;
+    if (!slot || !selectedSlotAvailable || loadingOptions || optionsError) return;
     setSaving(true);
     setMoveError(null);
     try {
@@ -280,22 +276,29 @@ export default function AppointmentDialog({
                   {options?.unavailableReason ?? "No free times on this day. Try another date or stylist."}
                 </p>
               ) : (
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" role="group" aria-label="Available times">
-                  {slots.map((iso) => (
-                    <button
-                      key={iso}
-                      type="button"
-                      aria-pressed={slot === iso}
-                      onClick={() => setSlot(iso)}
-                      className={`rounded-lg border px-2 py-2 text-xs font-semibold transition ${
-                        slot === iso
-                          ? "border-sky-400 bg-sky-50 text-sky-900"
-                          : "border-slate-200 text-slate-700 hover:bg-slate-50"
-                      }`}
-                    >
-                      {timeIn(iso, timeZone)}
-                    </button>
-                  ))}
+                <div className="space-y-3">
+                  {options?.unavailableReason && <p className="text-sm text-slate-500">{options.unavailableReason}</p>}
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4" role="group" aria-label="Available times">
+                    {slots.map((candidate) => (
+                      <button
+                        key={candidate.startsAt}
+                        type="button"
+                        disabled={candidate.status !== "AVAILABLE"}
+                        title={candidate.status !== "AVAILABLE" ? "Unavailable" : undefined}
+                        aria-pressed={slot === candidate.startsAt}
+                        onClick={() => setSlot(candidate.startsAt)}
+                        className={`rounded-lg border px-2 py-2 text-xs font-semibold transition ${
+                          candidate.status !== "AVAILABLE"
+                            ? "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400"
+                            : slot === candidate.startsAt
+                            ? "border-sky-400 bg-sky-50 text-sky-900"
+                            : "border-slate-200 text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        {timeIn(candidate.startsAt, timeZone)}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
@@ -304,7 +307,7 @@ export default function AppointmentDialog({
               <button type="button" onClick={() => setStep("details")} className={secondary}>
                 Back
               </button>
-              <button type="button" disabled={!slot} onClick={() => setStep("confirm")} className={primary}>
+              <button type="button" disabled={!selectedSlotAvailable || loadingOptions || !!optionsError} onClick={() => setStep("confirm")} className={primary}>
                 Review move
               </button>
             </div>
@@ -362,7 +365,7 @@ export default function AppointmentDialog({
               <button type="button" onClick={() => setStep("pick")} disabled={saving} className={secondary}>
                 Back
               </button>
-              <button type="button" onClick={handleMove} disabled={saving || stale} className={primary}>
+              <button type="button" onClick={handleMove} disabled={saving || stale || !selectedSlotAvailable} className={primary}>
                 {saving ? "Moving..." : "Confirm move"}
               </button>
             </div>

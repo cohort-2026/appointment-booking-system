@@ -115,6 +115,7 @@ export default function BusinessAppointments() {
   const [searchQuery, setSearchQuery] = useState("");
   const [fetching, setFetching] = useState(true);
   const [view, setView] = useState<"LIST" | "CALENDAR">("LIST");
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     if (!user) return;
@@ -142,7 +143,7 @@ export default function BusinessAppointments() {
     };
 
     void fetchAppointments();
-  }, [user, navigate]);
+  }, [user, navigate, reloadKey]);
 
   // Unique staff list for filter
   const staffOptions = useMemo(() => {
@@ -327,7 +328,7 @@ export default function BusinessAppointments() {
           </div>
 
           {view === "CALENDAR" ? (
-            <BusinessCalendar />
+            <BusinessCalendar onChanged={() => setReloadKey((key) => key + 1)} />
           ) : (
             <>
               {/* Filter Bar */}

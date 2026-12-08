@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import toast from "react-hot-toast";
 import { ApiError, apiFetch } from "../../services/api";
+import type { BookingSlot } from "../../services/bookings";
 import AppointmentDialog from "./AppointmentDialog";
 
 type CalStaff = { id: string; name: string; title: string | null; active: boolean };
@@ -13,6 +14,8 @@ type CalAppointment = {
   staffId: string;
   startsAt: string;
   endsAt: string;
+  occupiedUntil: string;
+  blocksAvailability: boolean;
   status: string;
   customerName: string;
   serviceName: string;
@@ -28,7 +31,7 @@ type CalendarResponse = {
   timeOff: CalTimeOff[];
 };
 
-type OptionsResponse = { success: boolean; slots: unknown[]; unavailableReason?: string | null };
+type OptionsResponse = { success: boolean; slots: BookingSlot[]; unavailableReason?: string | null };
 
 type Column = {
   key: string;
@@ -82,18 +85,13 @@ const normalizeAppointment = (raw: Record<string, unknown>): CalAppointment => {
     staffId: str(raw.staffId) || str(obj(raw.staff).id),
     startsAt,
     endsAt: endsAt || startsAt,
+    occupiedUntil: str(raw.occupiedUntil) || endsAt || startsAt,
+    blocksAvailability: raw.blocksAvailability === true,
     status: str(raw.status).toUpperCase(),
     customerName,
     serviceName: str(raw.serviceName) || str(service.name) || "Appointment",
     rescheduleCount: Number(raw.rescheduleCount ?? 0) || 0,
   };
-};
-
-// ASSUMPTION: a slot is an ISO string, or an object with startsAt. Adjust here if slots look wrong.
-const normalizeSlot = (raw: unknown): string => {
-  if (typeof raw === "string") return raw;
-  const o = obj(raw);
-  return str(o.startsAt) || str(o.start) || str(o.time);
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -141,7 +139,7 @@ const messageFrom = (err: unknown): string =>
 const dayLabel = (date: string, options: Intl.DateTimeFormatOptions): string =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("en-ZA", { ...options, timeZone: "UTC" });
 
-export default function BusinessCalendar() {
+export default function BusinessCalendar({ onChanged }: { onChanged?: () => void }) {
   const [view, setView] = useState<"DAY" | "WEEK">("DAY");
   const [date, setDate] = useState(() => todayIn(BUSINESS_TZ));
   const [weekStaffId, setWeekStaffId] = useState<string | null>(null);
@@ -254,7 +252,10 @@ export default function BusinessCalendar() {
           +new Date(a.startsAt) >= colStart &&
           +new Date(a.startsAt) < colEnd
       )
-      .map((a) => ({ a, ...span(a.startsAt, a.endsAt) }));
+      .map((a) => ({
+        a, ...span(a.startsAt, a.endsAt),
+        recovery: a.blocksAvailability ? span(a.endsAt, a.occupiedUntil) : null,
+      }));
     return { col, colStart, working, off, appts };
   });
 
@@ -262,7 +263,8 @@ export default function BusinessCalendar() {
   let startMin = 8 * 60;
   let endMin = 18 * 60;
   const spans = built
-    .flatMap((b) => [...b.working, ...b.appts].map((x) => [x.s, x.e] as const))
+    .flatMap((b) => [...b.working, ...b.appts, ...b.appts.flatMap((x) => x.recovery ? [x.recovery] : [])]
+      .map((x) => [x.s, x.e] as const))
     .filter(([s, e]) => e > s);
   if (spans.length) {
     startMin = Math.min(...spans.map(([s]) => s));
@@ -323,7 +325,7 @@ export default function BusinessCalendar() {
       const res = await apiFetch<OptionsResponse>(
         `/business/appointments/${appt.id}/reschedule-options?date=${encodeURIComponent(targetDate)}&staffId=${encodeURIComponent(col.staffId)}`
       );
-      const slots = (res.slots ?? []).map(normalizeSlot).filter(Boolean);
+      const slots = (res.slots ?? []).filter((candidate) => candidate.status === "AVAILABLE").map((candidate) => candidate.startsAt);
       let best: string | null = null;
       let bestDiff = Infinity;
       for (const iso of slots) {
@@ -350,6 +352,11 @@ export default function BusinessCalendar() {
     }
   };
 
+  const refreshAfterChange = () => {
+    setReloadKey((k) => k + 1);
+    onChanged?.();
+  };
+
   const confirmMove = async () => {
     if (!pending || !pending.slotIso) return;
     const { appt, col, slotIso, notify } = pending;
@@ -369,7 +376,7 @@ export default function BusinessCalendar() {
       );
       toast.success(res.changed ? "Appointment moved." : "That is already the current time.");
       setPending(null);
-      setReloadKey((k) => k + 1);
+      refreshAfterChange();
     } catch (err) {
       const isStale = err instanceof ApiError && err.status === 409;
       setPending((p) => p && { ...p, state: "confirm", error: messageFrom(err), stale: isStale });
@@ -560,6 +567,18 @@ export default function BusinessCalendar() {
                     );
                   })}
 
+                  {/* Recovery is occupied time, separate from the service itself. */}
+                  {appts.map(({ a, recovery }) => recovery && recovery.e > recovery.s ? (
+                    <div
+                      key={`unavailable-${a.id}`}
+                      role="img"
+                      aria-label={`Unavailable, ${timeLabel(a.endsAt, timeZone)} to ${timeLabel(a.occupiedUntil, timeZone)}`}
+                      title={`Unavailable, ${timeLabel(a.endsAt, timeZone)} to ${timeLabel(a.occupiedUntil, timeZone)}`}
+                      className="pointer-events-none absolute inset-x-1 border-y border-slate-300 bg-slate-200/90"
+                      style={{ top: (recovery.s - startMin) * PX_PER_MIN, height: (recovery.e - recovery.s) * PX_PER_MIN }}
+                    />
+                  ) : null)}
+
                   {/* Appointments */}
                   {appts.map(({ a, s, e }) => {
                     const { top, height } = place(s, e);
@@ -623,7 +642,7 @@ export default function BusinessCalendar() {
           appointment={selected}
           staffName={allStaff.find((m) => m.id === selected.staffId)?.name ?? ""}
           onClose={() => setSelected(null)}
-          onChanged={() => setReloadKey((k) => k + 1)}
+          onChanged={refreshAfterChange}
         />
       )}
 
