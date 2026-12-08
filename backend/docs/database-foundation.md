@@ -83,7 +83,18 @@ The migration backfills existing slugs; setup readiness allocates a normalized,
 collision-checked initial slug for new profiles without consuming the one allowed
 user edit. Public links include the provider kind and continue to accept legacy IDs.
 Readiness is derived from profile details, email verification, services/staff, and
-opening hours. A public link does not itself bypass the existing visibility rules.
+recurring service fit. It uses the existing fixed-start generator and business/staff
+intersection rules, including explicit inheritance, active verified assignments,
+service duration and minimum recovery. It is a configuration checklist: bookings,
+temporary leave and subscription status remain live availability checks. A public
+link does not itself bypass the existing visibility rules. Public reviews resolve
+slugs to the provider's canonical ID before selecting appointments.
+
+GET /api/providers/packages?providerType=BUSINESS or SOLE_PROVIDER exposes the same
+safe Package projection used by the business catalogue. The Pricing page reads it
+instead of maintaining separate prices and limits. Existing owner endpoints remain
+protected; the sole-provider catalogue keeps its array response and includes the
+package IDs needed for upgrade requests. New accounts still start on Basic.
 
 ## Member 4: database handoff
 

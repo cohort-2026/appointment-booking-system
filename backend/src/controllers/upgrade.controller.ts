@@ -1,4 +1,4 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import type { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import prisma from "../lib/prisma.js";
 import type { Prisma, ProviderType, UpgradeRequestStatus } from "../generated/prisma/client.js";
@@ -39,6 +39,14 @@ export function getPackageCatalogue(kind: Workspace["kind"]) {
     }
   };
 }
+
+/** Public catalogue uses the same safe package projection as the owner catalogue. */
+export const getPublicPackageCatalogue = async (req: Request, res: Response) => {
+  const providerType = req.query.providerType;
+  if (providerType !== "BUSINESS" && providerType !== "SOLE_PROVIDER")
+    return res.status(400).json({ success: false, message: "Choose BUSINESS or SOLE_PROVIDER pricing" });
+  return getPackageCatalogue(providerType === "BUSINESS" ? "business" : "provider")(req, res);
+};
 
 export function getUpgradeRequests(kind: Workspace["kind"]) {
   return async (req: AuthenticatedRequest, res: Response) => {

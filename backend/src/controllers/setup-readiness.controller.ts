@@ -1,8 +1,27 @@
 import type { Response } from "express";
 import type { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import prisma from "../lib/prisma.js";
+import { BOOKING_TIME_ZONE, bookingDate, DAY_MS, parseBookingDate } from "../lib/time.js";
+import { MIN_RECOVERY_MINUTES } from "../lib/booking-buffer.js";
+import { generateAppointmentSlots, intersectAvailabilityWindows, type AvailabilityWindow } from "../services/availability.service.js";
 
 type OwnerKind = "provider" | "business";
+const scheduleFields = { dayOfWeek: true, startTime: true, endTime: true, active: true } as const;
+const setupServiceFields = { id: true, durationMinutes: true, bufferAfterMinutes: true } as const;
+
+/** Configuration readiness is a recurring service fit, not a reservation or a live free-slot promise. */
+function hasServiceHours(service: { durationMinutes: number; bufferAfterMinutes: number }, availability: AvailabilityWindow[]) {
+  if (!Number.isInteger(service.durationMinutes) || service.durationMinutes <= 0 ||
+      !Number.isInteger(service.bufferAfterMinutes) || service.bufferAfterMinutes < 0) return false;
+  const firstDay = parseBookingDate(bookingDate(new Date()))!;
+  for (let offset = 0; offset < 7; offset += 1) {
+    if (generateAppointmentSlots({ date: bookingDate(new Date(+firstDay + offset * DAY_MS)),
+      durationMinutes: service.durationMinutes, bufferAfterMinutes: Math.max(service.bufferAfterMinutes, MIN_RECOVERY_MINUTES),
+      availability, bookedRanges: [], now: new Date(+firstDay - 1),
+    }).some(slot => slot.status === "AVAILABLE")) return true;
+  }
+  return false;
+}
 
 const RESERVED_SLUGS = new Set(["admin", "api", "book", "dashboard", "login", "providers", "register", "review"]);
 
@@ -41,14 +60,14 @@ function checklist(kind: OwnerKind, profile: {
   location: string | null;
   verified: boolean;
   activeServiceCount: number;
-  activeHoursCount: number;
+  hoursReady: boolean;
 }) {
   const servicesReady = profile.activeServiceCount > 0;
   const items = [
     { key: "profile", label: "Complete public profile", complete: Boolean(profile.name.trim() && profile.category?.trim() && profile.location?.trim()), href: kind === "provider" ? "/dashboard/provider/profile" : "/dashboard/business/profile" },
     { key: "verified", label: "Verify account email", complete: profile.verified, href: null },
     { key: "services", label: kind === "provider" ? "Add an active service" : "Add a service and assign verified staff", complete: servicesReady, href: kind === "provider" ? "/dashboard/provider/services" : "/dashboard/business/services" },
-    { key: "hours", label: "Set at least one open hour", complete: profile.activeHoursCount > 0, href: kind === "provider" ? "/dashboard/provider/availability" : "/dashboard/business/profile" },
+    { key: "hours", label: kind === "provider" ? "Set working hours that fit a service" : "Set business and assigned staff hours that fit a service", complete: profile.hoursReady, href: kind === "provider" ? "/dashboard/provider/availability" : "/dashboard/business/profile" },
   ];
   return { items, completedCount: items.filter(item => item.complete).length, totalCount: items.length, complete: items.every(item => item.complete) };
 }
@@ -59,30 +78,45 @@ export const getSetupReadiness = (kind: OwnerKind) => async (req: AuthenticatedR
       const provider = await prisma.soleProvider.findUnique({
         where: { userId: req.user!.userId },
         select: {
-          id: true, slug: true, slugChangedAt: true, displayName: true, category: true, city: true,
+          id: true, slug: true, slugChangedAt: true, displayName: true, category: true, city: true, timeZone: true,
           user: { select: { isVerified: true } },
-          services: { where: { active: true }, select: { id: true } },
-          availability: { where: { active: true }, select: { id: true } },
+          services: { where: { active: true }, select: setupServiceFields },
+          availability: { select: scheduleFields },
         },
       });
       if (!provider) return res.status(404).json({ success: false, message: "Provider profile not found" });
       const slug = provider.slug ?? await ensureInitialSlug(kind, provider.id, provider.displayName);
-      const readiness = checklist(kind, { name: provider.displayName, category: provider.category, location: provider.city, verified: provider.user.isVerified, activeServiceCount: provider.services.length, activeHoursCount: provider.availability.length });
+      const readiness = checklist(kind, { name: provider.displayName, category: provider.category, location: provider.city,
+        verified: provider.user.isVerified, activeServiceCount: provider.services.length,
+        hoursReady: provider.timeZone === BOOKING_TIME_ZONE && provider.services.some(service => hasServiceHours(service, provider.availability)) });
       return res.json({ success: true, slug, canChangeSlug: provider.slugChangedAt === null, readiness });
     }
 
     const business = await prisma.business.findUnique({
       where: { ownerUserId: req.user!.userId },
       select: {
-        id: true, slug: true, slugChangedAt: true, name: true, category: true, address: true,
+        id: true, slug: true, slugChangedAt: true, name: true, category: true, address: true, timeZone: true,
         owner: { select: { isVerified: true } },
-        services: { where: { active: true, staffAssignments: { some: { staff: { active: true, user: { isVerified: true } } } } }, select: { id: true } },
-        availability: { where: { active: true }, select: { id: true } },
+        services: { where: { active: true }, select: { ...setupServiceFields,
+          staffAssignments: { where: { staff: { active: true, user: { isVerified: true } } },
+            select: { staff: { select: { businessId: true, inheritsBusinessHours: true, availability: { select: scheduleFields } } } } },
+        } },
+        availability: { select: scheduleFields },
       },
     });
     if (!business) return res.status(404).json({ success: false, message: "Business profile not found" });
     const slug = business.slug ?? await ensureInitialSlug(kind, business.id, business.name);
-    const readiness = checklist(kind, { name: business.name, category: business.category, location: business.address, verified: business.owner.isVerified, activeServiceCount: business.services.length, activeHoursCount: business.availability.length });
+    const eligibleServices = business.services.map(service => ({ ...service,
+      staffAssignments: service.staffAssignments.filter(assignment => assignment.staff.businessId === business.id),
+    })).filter(service => service.staffAssignments.length > 0);
+    const hoursReady = business.timeZone === BOOKING_TIME_ZONE && eligibleServices.some(service => service.staffAssignments.some(({ staff }) => {
+      const effectiveHours = Array.from({ length: 7 }, (_, day) => intersectAvailabilityWindows(
+        business.availability, staff.availability, day, staff.inheritsBusinessHours,
+      )).flat();
+      return hasServiceHours(service, effectiveHours);
+    }));
+    const readiness = checklist(kind, { name: business.name, category: business.category, location: business.address,
+      verified: business.owner.isVerified, activeServiceCount: eligibleServices.length, hoursReady });
     return res.json({ success: true, slug, canChangeSlug: business.slugChangedAt === null, readiness });
   } catch (error) {
     console.error("Setup readiness fetch error:", error);

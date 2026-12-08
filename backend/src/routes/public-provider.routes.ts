@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { getPublicPackageCatalogue } from "../controllers/upgrade.controller.js";
 import {
   getPublicProvider,
   getPublicProviderAvailability,
@@ -9,6 +10,7 @@ import {
 const router: ReturnType<typeof Router> = Router();
 
 router.get("/", getPublicProviders);
+router.get("/packages", getPublicPackageCatalogue);
 router.get("/:id/reviews", getPublicProviderReviews);
 router.get("/:id/availability", getPublicProviderAvailability);
 router.get("/:id", getPublicProvider);

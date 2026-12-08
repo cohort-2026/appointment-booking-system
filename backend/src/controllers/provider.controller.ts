@@ -361,9 +361,12 @@ export const getProviderPackages = async (req: AuthenticatedRequest, res: Respon
       where: { providerType: "SOLE_PROVIDER" },
       orderBy: { monthlyPrice: "asc" },
       select: {
+        id: true,
+        providerType: true,
         tier: true,
         monthlyPrice: true,
         dailyAppointmentLimit: true,
+        maxStaff: true,
         featureFlags: true,
       },
     });

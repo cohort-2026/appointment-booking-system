@@ -273,7 +273,7 @@ export const getPublicProviderReviews = async (req: PublicRequest, res: PublicRe
     const savedReviews = await prisma.review.findMany({
       where: {
         hidden: false,
-        appointment: kind === "sole" ? { soleProviderId: id } : { businessId: id },
+        appointment: kind === "sole" ? { soleProviderId: provider.id } : { businessId: provider.id },
       },
       select: {
         id: true, rating: true, comment: true, ownerReply: true, repliedAt: true, createdAt: true,
