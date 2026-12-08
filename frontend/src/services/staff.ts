@@ -10,7 +10,6 @@ export type StaffAppointment = {
   customerNotes: string | null;
   service: string;
   durationMinutes: number;
-  clientNotes: string[];
 };
 
 export type StaffAvailabilityRule = {

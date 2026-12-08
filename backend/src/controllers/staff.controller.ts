@@ -22,11 +22,9 @@ async function getCurrentStaff(userId: string) {
   });
 }
 
-function staffAppointmentInclude(businessId: string) {
+function staffAppointmentInclude() {
   return {
-    customer: { select: { firstName: true, lastName: true, privateClientNotes: {
-      where: { businessId }, orderBy: { createdAt: "desc" }, select: { body: true },
-    } } },
+    customer: { select: { firstName: true, lastName: true } },
     service: { select: { name: true, durationMinutes: true } },
   } as const;
 }
@@ -37,7 +35,7 @@ function appointmentSummary(appointment: {
   scheduledEnd: Date | null;
   status: string;
   customerNotes: string | null;
-  customer: { firstName: string; lastName: string | null; privateClientNotes?: Array<{ body: string }> };
+  customer: { firstName: string; lastName: string | null };
   service: { name: string; durationMinutes: number };
 }) {
   return {
@@ -46,7 +44,6 @@ function appointmentSummary(appointment: {
     status: appointment.status,
     customerName: `${appointment.customer.firstName} ${appointment.customer.lastName ?? ""}`.trim(),
     customerNotes: appointment.customerNotes,
-    clientNotes: appointment.customer.privateClientNotes?.map((note) => note.body) ?? [],
     service: appointment.service.name,
     durationMinutes: bookedDurationMinutes(appointment),
   };
@@ -74,12 +71,12 @@ export const getStaffDashboard = async (req: AuthenticatedRequest, res: Response
         },
         orderBy: { scheduledStart: "asc" },
         take: 10,
-        include: staffAppointmentInclude(staff.businessId),
+        include: staffAppointmentInclude(),
       }),
       // Preserve the previous response key with an actual today-only list.
       prisma.appointment.findMany({ where: { staffId: staff.id, scheduledStart: { gte: startOfToday, lt: startOfTomorrow },
         status: { in: ["CONFIRMED", "RESCHEDULED"] } }, orderBy: { scheduledStart: "asc" },
-        include: staffAppointmentInclude(staff.businessId) }),
+        include: staffAppointmentInclude() }),
     ]);
 
     return res.status(200).json({
@@ -113,7 +110,7 @@ export const getStaffAppointments = async (req: AuthenticatedRequest, res: Respo
       where: { staffId: staff.id },
       orderBy: { scheduledStart: "desc" },
       take: 300,
-      include: staffAppointmentInclude(staff.businessId),
+      include: staffAppointmentInclude(),
     });
 
     return res.status(200).json({ success: true, appointments: appointments.map(appointmentSummary) });

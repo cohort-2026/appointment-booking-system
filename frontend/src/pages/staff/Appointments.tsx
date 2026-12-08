@@ -1,6 +1,6 @@
 import toast from "react-hot-toast";
 import AppointmentHistoryDrawer from "../../components/booking/AppointmentHistoryDrawer";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   fetchStaffAppointments,
   type StaffAppointment,
@@ -12,46 +12,50 @@ function formatDateTime(value: string) {
   }).format(new Date(value));
 }
 
+const INITIAL_NOW = Date.now();
+
 export default function StaffAppointments() {
   const [appointments, setAppointments] = useState<StaffAppointment[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState<"UPCOMING" | "HISTORY">("UPCOMING");
-
-  const loadAppointments = useCallback(async () => {
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const response = await fetchStaffAppointments();
-      setAppointments(response.appointments ?? []);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Unable to load appointments.";
-      setLoadError(message);
-      toast.error(message);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [now, setNow] = useState(INITIAL_NOW);
 
   useEffect(() => {
-    void loadAppointments();
-  }, [loadAppointments]);
+    let active = true;
+    void fetchStaffAppointments()
+      .then(response => { if (active) { setAppointments(response.appointments ?? []); setLoadError(null); } })
+      .catch((error: unknown) => {
+        if (!active) return;
+        const message = error instanceof Error ? error.message : "Unable to load appointments.";
+        setLoadError(message);
+        toast.error(message);
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [refreshKey]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const filtered = useMemo(() => {
-    const now = Date.now();
     return appointments.filter((appointment) => {
       const isActive = appointment.status === "CONFIRMED" || appointment.status === "RESCHEDULED";
       return view === "UPCOMING"
         ? isActive && new Date(appointment.startsAt).getTime() >= now
         : !isActive || new Date(appointment.startsAt).getTime() < now;
     });
-  }, [appointments, view]);
+  }, [appointments, view, now]);
 
   const upcomingCount = appointments.filter((appointment) =>
     (appointment.status === "CONFIRMED" || appointment.status === "RESCHEDULED") &&
-    new Date(appointment.startsAt).getTime() >= Date.now(),
+    new Date(appointment.startsAt).getTime() >= now,
   ).length;
   const historyCount = appointments.length - upcomingCount;
+  const reloadAppointments = () => { setLoading(true); setRefreshKey(key => key + 1); };
 
   return (
     <div className="mx-auto max-w-7xl">
@@ -70,7 +74,7 @@ export default function StaffAppointments() {
         {loadError ? (
           <div className="flex flex-col items-start gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-rose-700" role="alert">Could not fetch staff appointments: {loadError}</p>
-            <button type="button" onClick={() => void loadAppointments()} disabled={loading} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+            <button type="button" onClick={reloadAppointments} disabled={loading} className="rounded-md border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
               {loading ? "Retrying..." : "Retry"}
             </button>
           </div>
@@ -82,7 +86,6 @@ export default function StaffAppointments() {
                   <li key={appointment.id} className="flex flex-col gap-4 p-5 md:flex-row md:items-center md:justify-between">
                     <div className="min-w-0">
                       <p className="font-semibold text-slate-900">{appointment.customerName}</p>
-                      {appointment.clientNotes.length > 0 && <p className="mt-1 text-xs text-amber-800">Private client note: {appointment.clientNotes.join(" · ")}</p>}
                       <p className="mt-1 text-sm text-slate-600">{appointment.service} · {appointment.durationMinutes} min</p>
                       <time className="mt-1 block text-xs text-slate-500">{formatDateTime(appointment.startsAt)}</time>
                     </div>
