@@ -67,7 +67,6 @@ export default function SetupReadinessPanel({ kind }: { kind: OwnerKind }) {
         </div>
       </CardHeader>
       <CardContent className="space-y-5 p-5 sm:p-6">
-        <p className="text-xs text-muted-foreground">Checks your profile, services and recurring working hours. Available appointment times also depend on bookings, time off and your current plan.</p>
         {data && <>
           <ul className="grid gap-3 sm:grid-cols-2">
             {data.readiness.items.map(item => <li key={item.key} className="flex min-w-0 items-start gap-2 text-sm">

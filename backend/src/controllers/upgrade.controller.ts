@@ -2,6 +2,7 @@ import type { Request, Response } from "express";
 import type { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import prisma from "../lib/prisma.js";
 import type { Prisma, ProviderType, UpgradeRequestStatus } from "../generated/prisma/client.js";
+import { isBookingWriteConflict } from "../services/booking.service.js";
 
 type Workspace = { kind: "provider" | "business"; id: string; providerType: ProviderType };
 
@@ -95,6 +96,8 @@ export function requestUpgrade(kind: Workspace["kind"]) {
     } catch (error) {
       if (error && typeof error === "object" && "code" in error && error.code === "P2002")
         return res.status(409).json({ success: false, message: "An upgrade request is already awaiting review" });
+      if (isBookingWriteConflict(error))
+        return res.status(409).json({ success: false, message: "Plan details changed. Refresh and try again." });
       console.error("Upgrade request creation failed", error);
       return res.status(500).json({ success: false, message: "Unable to request a plan upgrade" });
     }
@@ -150,6 +153,8 @@ export const decideAdminUpgradeRequest = async (req: AuthenticatedRequest, res: 
     if ("error" in request) return res.status(request.error.status).json({ success: false, message: request.error.message });
     return res.json({ success: true, request, paymentRequired: request.status === "APPROVED", subscriptionActivated: false });
   } catch (error) {
+    if (isBookingWriteConflict(error) || (error && typeof error === "object" && "code" in error && error.code === "P2025"))
+      return res.status(409).json({ success: false, message: "This request changed. Refresh and try again." });
     console.error("Admin upgrade request decision failed", error);
     return res.status(500).json({ success: false, message: "Unable to review upgrade request" });
   }

@@ -50,12 +50,11 @@ shifts. The existing validator already checks non-overlapping intervals. Existin
 business GET/PUT handlers still collapse/restrict rows: extend those handlers and
 the editor before claiming split-shift UI support. Do not add parallel hours APIs.
 
-IMPORTANT: current booking/invitation/hours writers are unchanged. They do NOT yet
-honour TimeOff, staff active or the explicit inheritance flag. Do not manually add
-leave or deactivate staff expecting availability to be blocked. Member 1 integrates
-these into existing availability, booking AND rescheduling with coordinated
-transactions. Generate fixed starts from working intervals and then reject leave
-conflicts; do not shift anchors by turning leave into new weekly opening times.
+Booking and replacement availability use the shared effective-schedule reader for
+time off, active staff and explicit inheritance. Generate fixed starts from weekly
+working intervals and then reject leave conflicts; do not shift anchors by turning
+leave into new weekly opening times. Provider schedule locks and Serializable
+booking/move transactions protect the final write.
 
 oldStaffId/newStaffId are nullable audit strings, not new staff relationships.
 Future move code writes them with old/new schedule values in the same transaction.
@@ -117,21 +116,35 @@ response shape with a domain-specific array such as clients or notes. Parse quer
 values strictly. Reports/CSV share scope, filters and metric definitions. Use time.ts
 for SAST boundaries. Utilisation consumes Member 1's effective schedule/time-off
 reader; it does not create a second slot engine. Historical weekly schedule
-versions are not stored, so label that reporting limitation.
+versions are not stored. Record this limitation in the reporting documentation;
+keep interface help concise and relevant to the current action.
 
 ## Reviews and notifications
 
 Review belongs to Appointment; a unique appointmentId rejects duplicates. Rating
 must be 1..5. Comment/reply/moderation text is capped at 500. The database does NOT
 check completed status, customer ownership, edit deadlines, reply rights or hiding
-permissions. Domain services enforce them. Public outputs omit private IDs/contact
-and hidden reviews. Do not assign secure-token/worker implementation implicitly
-to the frontend developer.
+permissions. Domain services enforce them. Public review feeds exclude contact
+details and hidden reviews. Customers can edit their completed-visit review for
+30 days, owners can update replies, and admins can hide/restore with scoped APIs.
 
-reviewRequestDueAt/reviewRequestSentAt and REVIEW_REQUEST reserve storage for
-future agreed work. No token issuance, automatic invitation or durable worker is
-implemented. Existing notification/reminder code and limitations are unchanged.
-OutboxMessage is not a booking group or checkout-idempotency store.
+Completion writes history and a REVIEW_REQUEST outbox row in the same transaction,
+due 24 hours after the completion action. The daily/manual job claims due records,
+rechecks eligibility, issues a purpose-bound seven-day signed review link, and
+records success or a retry delay. The next job run determines actual send time.
+Normal concurrent workers are claim protected; provider acceptance followed by a
+lost response can still lead to another send attempt. This is not an exactly-once
+external delivery guarantee. OutboxMessage is not a booking group or checkout store.
+
+Review forms preserve drafts after recoverable submission failures; duplicate
+submission conflicts have an already-reviewed state. Admin lists consume their
+existing pagination metadata. Upgrade transaction conflicts return 409 so clients
+can refresh the current request. These changes do not activate subscriptions.
+
+Keep operational caveats and implementation detail in documentation. Product
+screens should use short loading/error states and contextual status messages;
+retain the booking terms and required action fields rather than adding repeated
+implementation disclaimers.
 
 ## Constraints, indexes and migration discipline
 

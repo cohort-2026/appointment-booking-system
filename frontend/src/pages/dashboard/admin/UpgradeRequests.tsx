@@ -23,17 +23,25 @@ export default function UpgradeRequests() {
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState<{ page: number; totalPages: number } | null>(null);
 
   useEffect(() => {
     let active = true;
-    void apiFetch<{ requests: UpgradeRequest[] }>("/admin/upgrade-requests?status=OPEN")
-      .then(response => { if (active) { setRequests(response.requests); setError(null); } })
+    setLoading(true); setError(null);
+    void apiFetch<{ requests: UpgradeRequest[]; pagination: { page: number; totalPages: number } }>(`/admin/upgrade-requests?status=OPEN&page=${page}&pageSize=20`)
+      .then(response => {
+        if (!active) return;
+        if (page > Math.max(1, response.pagination.totalPages)) { active = false; setPage(Math.max(1, response.pagination.totalPages)); return; }
+        setRequests(response.requests); setPagination(response.pagination); setError(null);
+      })
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Unable to load upgrade requests."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [retry]);
+  }, [page, retry]);
 
   async function decide(id: string, decision: "APPROVED" | "DECLINED") {
+    if (busyId !== null) return;
     setBusyId(id);
     setError(null);
     try {
@@ -41,16 +49,18 @@ export default function UpgradeRequests() {
         method: "PATCH", body: JSON.stringify({ decision }),
       });
       setRequests(current => current.filter(request => request.id !== id));
+      setRetry(value => value + 1);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to review this request.");
     } finally { setBusyId(null); }
   }
 
   return <div className="space-y-6">
-    <header><h1 className="text-2xl font-bold tracking-tight text-slate-950">Upgrade requests</h1><p className="mt-1 text-sm text-muted-foreground">Review provider and business plan requests. Approval does not confirm payment or activate paid entitlements.</p></header>
+    <header><h1 className="text-2xl font-bold tracking-tight text-slate-950">Upgrade requests</h1></header>
     {error && <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error}<Button variant="link" onClick={() => { setLoading(true); setRetry(value => value + 1); }}>Retry</Button></div>}
     <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm"><div className="h-1.5 bg-primary" /><CardHeader className="border-b border-slate-100 bg-sky-50/50"><CardTitle>Awaiting review</CardTitle></CardHeader>
       {loading ? <CardContent className="space-y-3 p-5" role="status" aria-label="Loading upgrade requests">{[0, 1, 2].map(item => <Skeleton key={item} className="h-24 w-full" />)}</CardContent>
+        : error ? null
         : requests.length === 0 ? <CardContent className="p-8 text-center text-sm text-muted-foreground">No open upgrade requests.</CardContent>
           : <CardContent className="space-y-3 p-5">{requests.map(request => {
             const name = request.business?.name ?? request.soleProvider?.displayName ?? "Provider";
@@ -64,5 +74,10 @@ export default function UpgradeRequests() {
             </article>;
           })}</CardContent>}
     </Card>
+    {!loading && !error && pagination && pagination.totalPages > 1 && <nav aria-label="Upgrade request pages" className="flex items-center justify-between gap-3">
+      <Button type="button" variant="outline" disabled={page <= 1 || busyId !== null} onClick={() => setPage(value => value - 1)}>Previous</Button>
+      <span className="text-sm text-muted-foreground">Page {pagination.page} of {pagination.totalPages}</span>
+      <Button type="button" variant="outline" disabled={page >= pagination.totalPages || busyId !== null} onClick={() => setPage(value => value + 1)}>Next</Button>
+    </nav>}
   </div>;
 }

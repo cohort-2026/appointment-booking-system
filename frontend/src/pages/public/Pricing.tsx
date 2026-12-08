@@ -74,7 +74,6 @@ export default function Pricing() {
             })}
           </div>}
 
-        <p className="mx-auto mt-8 max-w-3xl text-center text-sm leading-6 text-slate-600">All new business and sole-provider accounts start on Basic. Growth requests are reviewed separately; current limits remain unchanged until plan activation. No card details are collected here.</p>
       </div>
     </section>
   );
