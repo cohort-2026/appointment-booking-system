@@ -1,5 +1,6 @@
 import { sastDate, formatSast } from "../../../lib/bookingTime";
 import AppointmentHistoryDrawer from "../../../components/booking/AppointmentHistoryDrawer";
+import BusinessDayCalendar from "../../../components/calendar/BusinessDayCalendar";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
@@ -48,7 +49,7 @@ const Icons = {
   Profile: () => (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="h-4.5 w-4.5">
       <circle cx="12" cy="12" r="3" />
-      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.830l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a22 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
     </svg>
   ),
   LogOut: () => (
@@ -112,6 +113,7 @@ export default function BusinessAppointments() {
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>("ALL");
   const [searchQuery, setSearchQuery] = useState("");
   const [fetching, setFetching] = useState(true);
+  const [view, setView] = useState<"LIST" | "CALENDAR">("LIST");
 
   useEffect(() => {
     if (!user) return;
@@ -306,179 +308,202 @@ export default function BusinessAppointments() {
         </header>
 
         <div className="p-4 sm:p-6 lg:p-8">
-          {/* Filter Bar */}
-          <Card className="mb-6 gap-0 overflow-hidden rounded-lg py-0 shadow-sm">
-            <div className="h-1.5 bg-primary" />
-            <section className="flex flex-col gap-4 bg-sky-50/50 p-4 md:flex-row md:items-center md:justify-between">
-            {/* View Tabs */}
-            <div className="flex flex-wrap gap-1.5 rounded-lg bg-slate-100 p-1">
-              {(["TODAY", "UPCOMING", "HISTORY"] as const).map((tab) => (
-                <button
-                  key={tab}
-                  onClick={() => setActiveTab(tab)}
-                  className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
-                    activeTab === tab
-                      ? "bg-white text-slate-900 shadow-xs"
-                      : "text-slate-500 hover:text-slate-800"
-                  }`}
-                >
-                  {tab === "TODAY" ? "Today" : tab === "UPCOMING" ? "Upcoming" : "Past & History"}
-                </button>
-              ))}
-            </div>
+          {/* View toggle: list or calendar */}
+          <div className="mb-4 inline-flex rounded-lg bg-slate-100 p-1" role="group" aria-label="Appointments view">
+            {(["LIST", "CALENDAR"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                onClick={() => setView(v)}
+                aria-pressed={view === v}
+                className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+                  view === v ? "bg-white text-slate-900 shadow-xs" : "text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {v === "LIST" ? "List" : "Calendar"}
+              </button>
+            ))}
+          </div>
 
-            {/* Staff, Status, & Search Controls */}
-            <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-              {/* Staff Filter */}
-              <div className="w-full sm:w-44">
-                <select
-                  value={selectedStaff}
-                  onChange={(e) => setSelectedStaff(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
-                >
-                  {staffOptions.map((opt) => (
-                    <option key={opt} value={opt}>
-                      {opt === "ALL" ? "All Providers" : opt}
-                    </option>
-                  ))}
-                </select>
-              </div>
+          {view === "CALENDAR" ? (
+            <BusinessDayCalendar />
+          ) : (
+            <>
+              {/* Filter Bar */}
+              <Card className="mb-6 gap-0 overflow-hidden rounded-lg py-0 shadow-sm">
+                <div className="h-1.5 bg-primary" />
+                <section className="flex flex-col gap-4 bg-sky-50/50 p-4 md:flex-row md:items-center md:justify-between">
+                  {/* View Tabs */}
+                  <div className="flex flex-wrap gap-1.5 rounded-lg bg-slate-100 p-1">
+                    {(["TODAY", "UPCOMING", "HISTORY"] as const).map((tab) => (
+                      <button
+                        key={tab}
+                        onClick={() => setActiveTab(tab)}
+                        className={`rounded-lg px-4 py-2 text-xs font-bold transition ${
+                          activeTab === tab
+                            ? "bg-white text-slate-900 shadow-xs"
+                            : "text-slate-500 hover:text-slate-800"
+                        }`}
+                      >
+                        {tab === "TODAY" ? "Today" : tab === "UPCOMING" ? "Upcoming" : "Past & History"}
+                      </button>
+                    ))}
+                  </div>
 
-              {/* Status Filter */}
-              <div className="w-full sm:w-36">
-                <select
-                  value={selectedStatusFilter}
-                  onChange={(e) => setSelectedStatusFilter(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
-                >
-                  <option value="ALL">All Statuses</option>
-                  <option value="CONFIRMED">Confirmed</option>
-                  <option value="COMPLETED">Completed</option>
-                  <option value="NO_SHOW">No-Show</option>
-                  <option value="CANCELLED">Cancelled</option>
-                </select>
-              </div>
+                  {/* Staff, Status, & Search Controls */}
+                  <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+                    {/* Staff Filter */}
+                    <div className="w-full sm:w-44">
+                      <select
+                        value={selectedStaff}
+                        onChange={(e) => setSelectedStaff(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
+                      >
+                        {staffOptions.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt === "ALL" ? "All Providers" : opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-              {/* Search Bar */}
-              <div className="relative w-full sm:w-56">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
-                  <Icons.Search />
-                </span>
-                <input
-                  type="text"
-                  placeholder="Search customer..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2 pl-9 pr-3 text-xs text-slate-800 outline-none focus:border-[#0EA5E9]"
-                />
-              </div>
-            </div>
-            </section>
-          </Card>
+                    {/* Status Filter */}
+                    <div className="w-full sm:w-36">
+                      <select
+                        value={selectedStatusFilter}
+                        onChange={(e) => setSelectedStatusFilter(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
+                      >
+                        <option value="ALL">All Statuses</option>
+                        <option value="CONFIRMED">Confirmed</option>
+                        <option value="COMPLETED">Completed</option>
+                        <option value="NO_SHOW">No-Show</option>
+                        <option value="CANCELLED">Cancelled</option>
+                      </select>
+                    </div>
 
-          {/* Appointments Table with Skeletons */}
-          <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm">
-            <div className="h-1.5 bg-primary" />
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] border-collapse text-left text-sm">
-                <thead>
-                  <tr className="border-b border-slate-200 bg-sky-50/50 text-xs font-bold uppercase tracking-wider text-slate-500">
-                    <th className="px-6 py-4">Time &amp; Date</th>
-                    <th className="px-6 py-4">Customer</th>
-                    <th className="px-6 py-4">Service</th>
-                    <th className="px-6 py-4">Assigned Provider</th>
-                    <th className="px-6 py-4 text-right">Status / Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {fetching ? (
-                    // Skeleton Rows
-                    Array.from({ length: 4 }).map((_, i) => (
-                      <tr key={i} className="animate-pulse">
-                        <td className="px-6 py-4">
-                          <div className="space-y-1.5">
-                            <div className="h-4 w-16 rounded bg-slate-200" />
-                            <div className="h-3 w-24 rounded bg-slate-100" />
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="space-y-1.5">
-                            <div className="h-4 w-28 rounded bg-slate-200" />
-                            <div className="h-3 w-20 rounded bg-slate-100" />
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="space-y-1.5">
-                            <div className="h-4 w-24 rounded bg-slate-200" />
-                            <div className="h-3 w-14 rounded bg-slate-100" />
-                          </div>
-                        </td>
-                        <td className="px-6 py-4">
-                          <div className="h-4 w-24 rounded bg-slate-200" />
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                          <div className="ml-auto h-8 w-32 rounded-xl bg-slate-200" />
-                        </td>
+                    {/* Search Bar */}
+                    <div className="relative w-full sm:w-56">
+                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400">
+                        <Icons.Search />
+                      </span>
+                      <input
+                        type="text"
+                        placeholder="Search customer..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50/60 py-2 pl-9 pr-3 text-xs text-slate-800 outline-none focus:border-[#0EA5E9]"
+                      />
+                    </div>
+                  </div>
+                </section>
+              </Card>
+
+              {/* Appointments Table with Skeletons */}
+              <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm">
+                <div className="h-1.5 bg-primary" />
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[760px] border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-slate-200 bg-sky-50/50 text-xs font-bold uppercase tracking-wider text-slate-500">
+                        <th className="px-6 py-4">Time &amp; Date</th>
+                        <th className="px-6 py-4">Customer</th>
+                        <th className="px-6 py-4">Service</th>
+                        <th className="px-6 py-4">Assigned Provider</th>
+                        <th className="px-6 py-4 text-right">Status / Action</th>
                       </tr>
-                    ))
-                  ) : filteredAppointments.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="p-12 text-center text-sm text-slate-500">
-                        No appointments found in this view.
-                      </td>
-                    </tr>
-                  ) : (
-                    filteredAppointments.map((appt) => {
-                      return (
-                        <tr key={appt.id} className="transition hover:bg-slate-50/50">
-                          {/* Time */}
-                          <td className="px-6 py-4">
-                            <p className="font-bold text-slate-900">
-                              {formatSast(appt.time)}
-                            </p>
-                          </td>
-
-                          {/* Customer */}
-                          <td className="px-6 py-4">
-                            <p className="font-semibold text-slate-900">{appt.customerName}</p>
-                            <p className="text-xs text-slate-400">{appt.customerPhone || "Online Client"}</p>
-                          </td>
-
-                          {/* Service */}
-                          <td className="px-6 py-4">
-                            <p className="font-medium text-slate-800">{appt.service}</p>
-                            <p className="text-xs text-slate-400">R{appt.price ?? 0}</p>
-                          </td>
-
-                          {/* Provider */}
-                          <td className="px-6 py-4">
-                            <div className="flex items-center gap-2">
-                              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-100 text-xs font-bold text-sky-800">
-                                {appt.staffName ? appt.staffName.charAt(0) : "?"}
-                              </span>
-                              <span className="text-xs font-semibold text-slate-700">
-                                {appt.staffName ?? "Unassigned"}
-                              </span>
-                            </div>
-                          </td>
-
-                          <td className="px-6 py-4 text-right">
-                            <div className="inline-flex items-center gap-2">
-                              <span className="capitalize">{appt.status.toLowerCase().replaceAll("_", " ")}</span>
-                              <AppointmentHistoryDrawer role="business" id={appt.id} startsAt={appt.time}
-                                title={`${appt.service} · ${appt.customerName}`} onSaved={status =>
-                                  setAppointments(current => current.map(item => item.id === appt.id ? { ...item, status } : item))}
-                              />
-                            </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {fetching ? (
+                        // Skeleton Rows
+                        Array.from({ length: 4 }).map((_, i) => (
+                          <tr key={i} className="animate-pulse">
+                            <td className="px-6 py-4">
+                              <div className="space-y-1.5">
+                                <div className="h-4 w-16 rounded bg-slate-200" />
+                                <div className="h-3 w-24 rounded bg-slate-100" />
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="space-y-1.5">
+                                <div className="h-4 w-28 rounded bg-slate-200" />
+                                <div className="h-3 w-20 rounded bg-slate-100" />
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="space-y-1.5">
+                                <div className="h-4 w-24 rounded bg-slate-200" />
+                                <div className="h-3 w-14 rounded bg-slate-100" />
+                              </div>
+                            </td>
+                            <td className="px-6 py-4">
+                              <div className="h-4 w-24 rounded bg-slate-200" />
+                            </td>
+                            <td className="px-6 py-4 text-right">
+                              <div className="ml-auto h-8 w-32 rounded-xl bg-slate-200" />
+                            </td>
+                          </tr>
+                        ))
+                      ) : filteredAppointments.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="p-12 text-center text-sm text-slate-500">
+                            No appointments found in this view.
                           </td>
                         </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+                      ) : (
+                        filteredAppointments.map((appt) => {
+                          return (
+                            <tr key={appt.id} className="transition hover:bg-slate-50/50">
+                              {/* Time */}
+                              <td className="px-6 py-4">
+                                <p className="font-bold text-slate-900">
+                                  {formatSast(appt.time)}
+                                </p>
+                              </td>
+
+                              {/* Customer */}
+                              <td className="px-6 py-4">
+                                <p className="font-semibold text-slate-900">{appt.customerName}</p>
+                                <p className="text-xs text-slate-400">{appt.customerPhone || "Online Client"}</p>
+                              </td>
+
+                              {/* Service */}
+                              <td className="px-6 py-4">
+                                <p className="font-medium text-slate-800">{appt.service}</p>
+                                <p className="text-xs text-slate-400">R{appt.price ?? 0}</p>
+                              </td>
+
+                              {/* Provider */}
+                              <td className="px-6 py-4">
+                                <div className="flex items-center gap-2">
+                                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-100 text-xs font-bold text-sky-800">
+                                    {appt.staffName ? appt.staffName.charAt(0) : "?"}
+                                  </span>
+                                  <span className="text-xs font-semibold text-slate-700">
+                                    {appt.staffName ?? "Unassigned"}
+                                  </span>
+                                </div>
+                              </td>
+
+                              <td className="px-6 py-4 text-right">
+                                <div className="inline-flex items-center gap-2">
+                                  <span className="capitalize">{appt.status.toLowerCase().replaceAll("_", " ")}</span>
+                                  <AppointmentHistoryDrawer role="business" id={appt.id} startsAt={appt.time}
+                                    title={`${appt.service} · ${appt.customerName}`} onSaved={status =>
+                                      setAppointments(current => current.map(item => item.id === appt.id ? { ...item, status } : item))}
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            </>
+          )}
         </div>
 
         {/* Consistent Footer */}
