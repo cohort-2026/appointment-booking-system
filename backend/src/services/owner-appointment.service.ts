@@ -83,7 +83,7 @@ export async function getOwnerReplacementOptions(manager: AppointmentManager, id
       slots, availability.service.durationMinutes, appointment.id);
     return { timeZone: availability.timeZone, appointment: ownerAppointmentSummary(appointment, now),
       staff: availability.staff, selectedStaffId: availability.selectedStaffId, slots: constrained.slots,
-      unavailableReason: constrained.unavailableReason ?? (manager.role === "OWNER" && !availability.selectedStaffId
+      unavailableReason: availability.unavailableReason ?? constrained.unavailableReason ?? (manager.role === "OWNER" && !availability.selectedStaffId
         ? "Choose an active staff member assigned to this service." : null) };
   }, { isolationLevel: "RepeatableRead", maxWait: 15_000, timeout: 20_000 });
 }
@@ -105,6 +105,7 @@ export async function moveOwnerAppointment(manager: AppointmentManager, id: stri
       }
       if (manager.role === "OWNER" && !staffId) throw new BookingError("Choose an active staff member assigned to this service.", 422);
       const availability = await replacementAvailability(tx, appointment, bookingDate(move.startsAt), now, staffId ?? undefined);
+      if (availability.unavailableReason) throw new BookingError(availability.unavailableReason, 409);
       const slot = availability.slots.find(candidate => candidate.startsAt === move.startsAt.toISOString());
       if (slot?.status !== "AVAILABLE") throw new BookingError("That time is no longer available. Choose another slot.", 409);
       await requireCustomerDailyCapacity(tx, appointment.customerId, move.startsAt, 1, appointment.id);

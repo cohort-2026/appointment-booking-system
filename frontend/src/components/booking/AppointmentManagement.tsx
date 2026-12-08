@@ -77,14 +77,14 @@ function RescheduleForm({ appointment, onSaved, onPendingChange }: Props & { onP
   const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [options, setOptions] = useState<{ key: string; slots: BookingSlot[]; error: string | null } | null>(null);
+  const [options, setOptions] = useState<{ key: string; slots: BookingSlot[]; error: string | null; unavailableReason?: string | null } | null>(null);
   const key = `${date}:${retry}`;
 
   useEffect(() => {
     if (!date) return;
     let live = true;
     void fetchRescheduleOptions(appointment.id, date).then(result => {
-      if (live) setOptions({ key, slots: result.slots, error: null });
+      if (live) setOptions({ key, slots: result.slots, error: null, unavailableReason: result.unavailableReason });
     }).catch(error => {
       if (live) setOptions({ key, slots: [], error: errorMessage(error) });
     });
@@ -118,6 +118,7 @@ function RescheduleForm({ appointment, onSaved, onPendingChange }: Props & { onP
     <SlotPicker date={date} onDateChange={value => { setDate(value); setSelected(""); setSaveError(null); }}
       slots={current?.slots ?? []} selected={selected} onSelect={value => { setSelected(value); setSaveError(null); }}
       loading={Boolean(date) && !current} error={current?.error ?? null}
+      unavailableReason={current?.unavailableReason}
       disabled={pending} onRetry={() => { setSelected(""); setRetry(value => value + 1); }} />
     {selected && <p className="rounded-lg bg-muted p-3"><strong>New time</strong> · {formatSast(selected)}</p>}
     {saveError && <p role="alert" className="text-destructive">{saveError}</p>}

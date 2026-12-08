@@ -64,14 +64,20 @@ Future move code writes them with old/new schedule values in the same transactio
 
 UpgradeRequest has exactly one provider scope, different from/to packages and at
 most one OPEN request per provider. Partial unique indexes enforce the last rule.
-An admin decision must validate current subscription/target type and update the
-subscription atomically. These rules are not supplied by a table. Approval is not
-proof of payment. Keep the existing paid-upgrade protection until replacing it
-with the agreed workflow. Booking capacity uses the current ACTIVE or GRACE_PERIOD
-subscription limit, falling back to its package limit. Sole-provider capacity is
+An admin decision validates the current subscription and target type, then records
+the request decision. Approval does not activate a subscription or prove payment;
+the agreed activation step remains separate. Booking capacity reads the latest
+subscription and requires ACTIVE, GRACE_PERIOD or PAST_DUE status. A null recorded
+limit inherits the package limit; only a resolved null limit is unlimited. A missing,
+CANCELLED or EXPIRED subscription returns 503 instead of granting unlimited capacity;
+an older active row cannot override a newer cancelled or expired row. Sole-provider capacity is
 shared across the provider; business capacity is per assigned staff member. Every
 non-cancelled appointment on the SAST calendar day counts, including completed and
-no-show appointments. Customer daily booking limits remain a separate active-only rule.
+no-show appointments. Availability returns no slots with reason FULLY_BOOKED when
+the relevant diary has reached that limit. Customer and owner moves use the same
+check inside their transaction, excluding the appointment being moved and counting
+the destination staff diary. New multi-appointment transactions also validate the
+whole batch. Customer daily booking limits remain a separate active-only rule.
 
 The migration backfills existing slugs; setup readiness allocates a normalized,
 collision-checked initial slug for new profiles without consuming the one allowed

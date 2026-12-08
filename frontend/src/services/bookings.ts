@@ -17,6 +17,8 @@ export type ProviderAvailabilityResponse = {
   staff: BookingStaffOption[];
   selectedStaffId: string | null;
   slots: BookingSlot[];
+  reason?: "FULLY_BOOKED";
+  unavailableReason?: string;
 };
 
 export function fetchProviderAvailability(input: {
@@ -110,7 +112,7 @@ export function fetchAppointment(id: string) {
 }
 
 export function fetchRescheduleOptions(id: string, date: string) {
-  return apiFetch<{ success: boolean; timeZone: string; slots: BookingSlot[] }>(
+  return apiFetch<{ success: boolean; timeZone: string; slots: BookingSlot[]; unavailableReason?: string | null }>(
     `/customer/appointments/${encodeURIComponent(id)}/reschedule-options?${new URLSearchParams({ date })}`,
   );
 }

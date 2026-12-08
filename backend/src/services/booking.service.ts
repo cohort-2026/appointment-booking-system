@@ -25,6 +25,8 @@ export type BookingAvailability = {
   staff: Array<{ id: string; name: string }>;
   selectedStaffId: string | null;
   slots: Array<{ startsAt: string; endsAt: string; label: string; status: "AVAILABLE" | "BOOKED"; recoveryUntil?: string }>;
+  reason?: "FULLY_BOOKED";
+  unavailableReason?: string;
 };
 const serviceSelect = { id: true, name: true, durationMinutes: true, bufferAfterMinutes: true, expectedPrice: true } as const;
 
@@ -63,6 +65,20 @@ export async function resolveBookingAvailability(db: DatabaseClient, input: Book
       service, staff, selectedStaffId: null, slots: [] };
     const member = assignments.find(a => a.staffId === input.staffId);
     if (!member) throw new BookingError("Choose a staff member assigned to this service", 400);
+  }
+  try {
+    await requireProviderDailyCapacity(db, {
+      providerKind: input.providerKind, providerId: provider.id,
+      ...(input.staffId ? { staffId: input.staffId } : {}), startsAt: date, count: 1,
+      ...(input.excludeAppointmentId ? { excludeAppointmentId: input.excludeAppointmentId } : {}),
+    });
+  } catch (error) {
+    if (error instanceof BookingError && error.status === 409) {
+      return { timeZone: provider.timeZone, cancellationCutoffHours: provider.cancellationCutoffHours,
+        service, staff, selectedStaffId: input.providerKind === "business" ? input.staffId! : null,
+        slots: [], reason: "FULLY_BOOKED", unavailableReason: error.message };
+    }
+    throw error;
   }
   let schedule: Awaited<ReturnType<typeof readEffectiveSchedule>>;
   try {
@@ -146,24 +162,30 @@ export const MAX_DAILY_CUSTOMER_APPOINTMENTS = 3;
 
 export async function requireProviderDailyCapacity(db: DatabaseClient, input: {
   providerKind: "sole" | "business"; providerId: string; staffId?: string; startsAt: Date; count: number;
+  excludeAppointmentId?: string;
 }) {
+  if (input.providerKind === "business" && !input.staffId)
+    throw new BookingError("A staff member is required to check business booking capacity", 400);
   const resourceWhere = input.providerKind === "sole"
     ? { soleProviderId: input.providerId }
     : { businessId: input.providerId };
   const subscription = await db.providerSubscription.findFirst({
-    where: { ...resourceWhere, status: { in: ["ACTIVE", "GRACE_PERIOD"] } },
-    orderBy: { createdAt: "desc" },
-    select: { dailyAppointmentLimit: true, package: { select: { dailyAppointmentLimit: true } } },
+    where: resourceWhere,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { status: true, dailyAppointmentLimit: true, package: { select: { dailyAppointmentLimit: true } } },
   });
-  const limit = subscription?.dailyAppointmentLimit ?? subscription?.package.dailyAppointmentLimit ?? null;
+  if (!subscription || !["ACTIVE", "GRACE_PERIOD", "PAST_DUE"].includes(subscription.status))
+    throw new BookingError("This provider's booking plan is unavailable. Please contact the provider.", 503);
+  const limit = subscription.dailyAppointmentLimit ?? subscription.package.dailyAppointmentLimit;
   if (limit === null) return;
-  if (input.providerKind === "business" && !input.staffId)
-    throw new BookingError("A staff member is required to check business booking capacity", 400);
+  if (!Number.isSafeInteger(limit) || limit < 0)
+    throw new BookingError("This provider's daily booking limit needs correction. Please contact the provider.", 503);
   const date = bookingDate(input.startsAt);
   const startOfDay = parseBookingDate(date)!;
   const existing = await db.appointment.count({ where: {
     ...resourceWhere,
     ...(input.providerKind === "business" ? { staffId: input.staffId } : {}),
+    ...(input.excludeAppointmentId ? { id: { not: input.excludeAppointmentId } } : {}),
     status: { not: "CANCELLED" },
     scheduledStart: { gte: startOfDay, lt: new Date(startOfDay.getTime() + DAY_MS) },
   } });
@@ -208,6 +230,7 @@ export async function createMultipleBookings(input: CreateMultipleBookingsInput,
     for (const selectedDate of dates) {
       const availability = await resolveBookingAvailability(tx, { ...input, date: selectedDate });
       availabilityByDate.set(selectedDate, availability);
+      if (availability.unavailableReason) throw new BookingError(availability.unavailableReason, 409);
       const dayStarts = starts.filter(start => bookingDate(start) === selectedDate);
       if (dayStarts.some(start => !availability.slots.some(slot => slot.startsAt === start.toISOString() && slot.status === "AVAILABLE"))) {
         throw new BookingError("That time is no longer available. Choose another slot.", 409);

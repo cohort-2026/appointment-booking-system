@@ -247,6 +247,7 @@ function JourneyForm({ provider, dashboard, inlineBooking, setInlineBooking }: {
         </button>) : <p className="text-sm text-muted-foreground">No services are currently available for booking.</p>}</div><Button className="mt-5 min-h-11" disabled={!service} onClick={() => setStep(2)}>Choose a time</Button></>}
         {step === 2 && <><h2 className="mb-5 font-heading text-xl font-bold">Find a time that suits you</h2>
           <SlotPicker date={date} onDateChange={setDate}
+            unavailableReason={data?.unavailableReason}
           business={business} staff={data?.staff ?? []} staffId={staffId} onStaffChange={v => { if (v !== staffId) { setStaffId(v); setStarts([]); } }}
           slots={data?.slots ?? []} selected={starts[0] ?? ""} selectedSlots={starts} maxSelections={12}
           onSelect={value => setStarts(previous => previous.includes(value) ? previous.filter(start => start !== value) : previous.length < 12 ? [...previous, value] : previous)} loading={loading} disabled={busy}
