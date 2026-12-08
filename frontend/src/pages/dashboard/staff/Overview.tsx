@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { Button } from "../../../components/ui/button";
+import { StatusBadge, type AppointmentStatus } from "../../../components/appointment/status-badge";
 import { Link } from "react-router-dom";
-import toast from "react-hot-toast";
 import AppointmentHistoryDrawer from "../../../components/booking/AppointmentHistoryDrawer";
 import { fetchStaffDashboard, type StaffDashboardResponse } from "../../../services/staff";
 
@@ -20,24 +21,33 @@ function formatBookingDate(value: string) {
 export default function StaffOverview() {
   const [data, setData] = useState<StaffDashboardResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     let active = true;
+    setLoading(true);
+    setError(null);
     void fetchStaffDashboard()
       .then((response) => { if (active) setData(response); })
-      .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Unable to load your dashboard."))
+      .catch((failure: unknown) => { if (active) setError(failure instanceof Error ? failure.message : "Unable to load your dashboard."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, []);
+  }, [reload]);
 
   if (loading) return <div className="animate-pulse space-y-4" role="status" aria-label="Loading staff dashboard"><div className="h-28 rounded-xl bg-white" /><div className="h-48 rounded-xl bg-white" /></div>;
 
+  if (error || !data) return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-red-900">
+    <p>{error ?? "Unable to load your dashboard."}</p><button type="button" onClick={() => setReload(value => value + 1)} className="mt-3 rounded-md border border-red-300 px-3 py-2 text-sm font-semibold">Retry</button>
+  </div>;
+
   return (
     <div className="mx-auto max-w-7xl">
-      <section className="mb-6 rounded-xl bg-[#0B1220] p-6 text-white sm:p-8">
+      <section className="mb-6 rounded-2xl bg-gradient-to-r from-[#071827] via-[#09243a] to-[#064b5c] p-6 text-white sm:p-8">
         <p className="text-sm font-semibold text-sky-300">{data?.staff.title ?? "Team member"} · {data?.staff.businessName}</p>
-        <h2 className="mt-2 font-[Clash_Display] text-3xl font-bold">Welcome back, {data?.staff.firstName}</h2>
+        <h1 className="mt-2 font-heading text-3xl font-bold tracking-tight">Welcome back, {data?.staff.firstName}</h1>
         <p className="mt-2 text-sm text-slate-300">Your appointments and working hours at a glance.</p>
+        <div className="mt-5 flex flex-wrap gap-2"><Button asChild className="bg-sky-400 text-slate-950 hover:bg-sky-300"><Link to="/dashboard/staff/appointments?view=calendar">Open my diary</Link></Button><Button asChild variant="outline" className="border-white/20 bg-white/5 text-white hover:bg-white/15 hover:text-white"><Link to="/dashboard/staff/availability">Working hours</Link></Button></div>
       </section>
 
       <section className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -73,15 +83,11 @@ export default function StaffOverview() {
                   {appointment.clientNotes.length > 0 && <p className="mt-1 text-xs text-amber-800">Private client note: {appointment.clientNotes.join(" · ")}</p>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="w-fit rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">{appointment.status.toLowerCase().replaceAll("_", " ")}</span>
+                  <StatusBadge status={appointment.status.toLowerCase().replaceAll("_", "-") as AppointmentStatus} />
                   <AppointmentHistoryDrawer role="staff" id={appointment.id} startsAt={appointment.startsAt}
                     title={`${appointment.service} · ${appointment.customerName}`} customerNotes={appointment.customerNotes}
                     details={{ customerName: appointment.customerName, service: appointment.service, durationMinutes: appointment.durationMinutes, status: appointment.status }}
-                    onSaved={() => {
-                      void fetchStaffDashboard()
-                        .then(setData)
-                        .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Unable to refresh your dashboard."));
-                    }}
+                    onSaved={() => setReload(value => value + 1)}
                   />
                 </div>
               </li>

@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Calendar, CalendarPlus, CreditCard, Home, Settings, Users, Scissors, DollarSign, ShieldCheck, Clock, LogOut, MessageSquareQuote } from "lucide-react"
+import { BriefcaseBusiness, Calendar, CalendarPlus, CreditCard, Home, Settings, Users, Scissors, DollarSign, ShieldCheck, Clock, LogOut, MessageSquareQuote } from "lucide-react"
 import { NavMain } from "./nav-main"
 import { TeamSwitcher } from "./team-switcher"
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarRail } from "@/components/ui/sidebar"
@@ -23,9 +23,9 @@ const getNavItems = (role: UserRole) => {
       ]
     case "staff":
       return [
-        { title: "My Day", url: "/dashboard/staff", icon: <Calendar /> },
-        { title: "Appointments", url: "/dashboard/staff/appointments", icon: <Calendar /> },
-        { title: "My Schedule", url: "/dashboard/staff/availability", icon: <Clock /> },
+        { title: "Overview", url: "/dashboard/staff", icon: <Calendar /> },
+        { title: "My diary", url: "/dashboard/staff/appointments?view=calendar", icon: <Calendar /> },
+        { title: "Working hours", url: "/dashboard/staff/availability", icon: <Clock /> },
         { title: "My Profile", url: "/dashboard/staff/profile", icon: <Users /> },
       ]
     case "owner":
@@ -35,7 +35,7 @@ const getNavItems = (role: UserRole) => {
         { title: "Team", url: "/dashboard/business/staff", icon: <Users /> },
         { title: "Clients", url: "/dashboard/business/clients", icon: <Users /> },
         { title: "Reviews", url: "/dashboard/business/reviews", icon: <MessageSquareQuote /> },
-        { title: "Services", url: "/dashboard/business/services", icon: <Scissors /> },
+        { title: "Services", url: "/dashboard/business/services", icon: <BriefcaseBusiness /> },
         { title: "Analytics", url: "/dashboard/business/analytics", icon: <DollarSign /> },
         { title: "Subscription", url: "/dashboard/business/package", icon: <CreditCard /> },
         { title: "Settings", url: "/dashboard/business/profile", icon: <Settings /> },
@@ -73,7 +73,7 @@ export function AppSidebar({ role, ...props }: React.ComponentProps<typeof Sideb
   const { logout } = useAuth();
   const teams = [{
     name: role === "admin" ? "ITThynkAppoint" : role === "provider" ? "Provider Console" : role === "staff" ? "Staff Workspace" : role === "owner" ? "Business Console" : "Customer Account",
-    logo: role === "admin" ? <ShieldCheck /> : role === "customer" ? <Users /> : <Scissors />,
+    logo: role === "admin" ? <ShieldCheck /> : role === "customer" || role === "staff" ? <Users /> : role === "owner" ? <BriefcaseBusiness /> : <Scissors />,
     plan: role === "admin" ? "Platform" : role === "owner" ? "Business" : "Workspace",
   }]
 

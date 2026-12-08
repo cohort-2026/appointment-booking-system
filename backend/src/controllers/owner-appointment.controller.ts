@@ -10,11 +10,11 @@ function failure(error: unknown, res: Response) {
   if (error && typeof error === "object" && "code" in error && error.code === "P2028") {
     return res.status(503).json({ success: false, message: "Scheduling is temporarily busy. Please try again." });
   }
-  console.error("Owner appointment operation failed");
+  console.error("Appointment operation failed");
   return res.status(500).json({ success: false, message: "Unable to complete appointment operation" });
 }
 
-export function getOwnerRescheduleOptions(role: "OWNER" | "PROVIDER"): RequestHandler {
+export function getOwnerRescheduleOptions(role: "OWNER" | "PROVIDER" | "STAFF"): RequestHandler {
   return async (req: AuthenticatedRequest, res: Response) => {
     res.set("Cache-Control", "private, no-store");
     const id = req.params.id;
@@ -26,7 +26,7 @@ export function getOwnerRescheduleOptions(role: "OWNER" | "PROVIDER"): RequestHa
   };
 }
 
-export function rescheduleOwnerAppointment(role: "OWNER" | "PROVIDER"): RequestHandler {
+export function rescheduleOwnerAppointment(role: "OWNER" | "PROVIDER" | "STAFF"): RequestHandler {
   return async (req: AuthenticatedRequest, res: Response) => {
     res.set("Cache-Control", "private, no-store");
     const id = req.params.id;
@@ -37,7 +37,7 @@ export function rescheduleOwnerAppointment(role: "OWNER" | "PROVIDER"): RequestH
       const saved = await moveOwnerAppointment({ role, userId: req.user!.userId }, id, parsed.data);
       if (saved.changed) await notifyAppointmentChanged(saved.appointment, "RESCHEDULED", saved.previousStart, undefined, undefined,
         { notifyCustomer: parsed.data.notifyCustomer, previousStaffEmail: saved.previousStaffEmail });
-      return res.json({ success: true, changed: saved.changed, appointment: ownerAppointmentSummary(saved.appointment),
+      return res.json({ success: true, changed: saved.changed, appointment: ownerAppointmentSummary(saved.appointment, new Date(), role !== "STAFF"),
         notifyCustomerRequested: saved.changed && parsed.data.notifyCustomer });
     } catch (error) { return failure(error, res); }
   };

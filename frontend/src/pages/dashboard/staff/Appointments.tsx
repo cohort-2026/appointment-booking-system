@@ -1,4 +1,8 @@
+import { useSearchParams } from "react-router-dom";
+import { StatusBadge, type AppointmentStatus } from "../../../components/appointment/status-badge";
 import toast from "react-hot-toast";
+import BusinessCalendar from "../../../components/calendar/BusinessCalendar";
+import AppointmentDialog from "../../../components/calendar/AppointmentDialog";
 import AppointmentHistoryDrawer from "../../../components/booking/AppointmentHistoryDrawer";
 import { useEffect, useMemo, useState } from "react";
 import {
@@ -9,7 +13,8 @@ import {
 function formatDateTime(value: string) {
   return new Intl.DateTimeFormat(undefined, {
     weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-  }).format(new Date(value));
+    timeZone: "Africa/Johannesburg", hourCycle: "h23",
+  }).format(new Date(value)) + " SAST";
 }
 
 function formatBookingDate(value: string) {
@@ -21,12 +26,16 @@ function formatBookingDate(value: string) {
 const INITIAL_NOW = Date.now();
 
 export default function StaffAppointments() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [appointments, setAppointments] = useState<StaffAppointment[]>([]);
+  const display = searchParams.get("view") === "calendar" ? "CALENDAR" : "LIST";
+  const [selected, setSelected] = useState<StaffAppointment | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [view, setView] = useState<"UPCOMING" | "HISTORY">("UPCOMING");
   const [refreshKey, setRefreshKey] = useState(0);
   const [now, setNow] = useState(INITIAL_NOW);
+  function refreshAppointments() { setLoading(true); setRefreshKey(key => key + 1); }
 
   useEffect(() => {
     let active = true;
@@ -74,17 +83,23 @@ export default function StaffAppointments() {
   return (
     <div className="mx-auto max-w-7xl">
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div><h2 className="font-[Clash_Display] text-2xl font-bold text-slate-950">My appointments</h2><p className="mt-1 text-sm text-slate-600">Appointments assigned to your staff account.</p></div>
-        <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
+        <div><p className="text-xs font-semibold uppercase tracking-widest text-sky-700">Staff account</p><h1 className="mt-2 font-heading text-3xl font-bold tracking-tight">My diary</h1><p className="mt-1 text-sm text-slate-600">Appointments assigned to your staff account.</p></div>
+        <div className="flex flex-wrap gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1" role="group" aria-label="Diary view">
+            {(["LIST", "CALENDAR"] as const).map(item => <button key={item} type="button" aria-pressed={display === item} onClick={() => { setSearchParams(item === "CALENDAR" ? { view: "calendar" } : {}, { replace: true }); }}
+              className={`rounded-md px-3 py-2 text-sm font-semibold ${display === item ? "bg-sky-50 text-sky-800 ring-1 ring-sky-200" : "text-slate-600"}`}>{item === "LIST" ? "List" : "Calendar"}</button>)}
+          </div>
+          {display === "LIST" && <div className="inline-flex rounded-lg border border-slate-200 bg-white p-1">
           {(["UPCOMING", "HISTORY"] as const).map((item) => (
-            <button key={item} type="button" onClick={() => setView(item)} className={`rounded-md px-3 py-2 text-sm font-semibold ${view === item ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-50"}`}>
+            <button key={item} type="button" onClick={() => setView(item)} className={`rounded-md px-3 py-2 text-sm font-semibold ${view === item ? "bg-sky-50 text-sky-800 ring-1 ring-sky-200" : "text-slate-600 hover:bg-slate-50"}`}>
               {item === "UPCOMING" ? `Upcoming (${upcomingCount})` : `History (${historyCount})`}
             </button>
           ))}
+          </div>}
         </div>
       </div>
 
-      <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      {display === "CALENDAR" ? <BusinessCalendar role="staff" onChanged={refreshAppointments} /> : <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         {loadError ? (
           <div className="flex flex-col items-start gap-3 p-6 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm text-rose-700" role="alert">Could not fetch staff appointments: {loadError}</p>
@@ -106,9 +121,9 @@ export default function StaffAppointments() {
                       <time className="mt-1 block text-xs text-slate-500">{formatDateTime(appointment.startsAt)}</time>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize">
-                        {appointment.status.toLowerCase().replaceAll("_", " ")}
-                      </span>
+                      <StatusBadge status={appointment.status.toLowerCase().replaceAll("_", "-") as AppointmentStatus} />
+                      <button type="button" disabled={!appointment.canReschedule} title={appointment.rescheduleBlockReason ?? undefined}
+                        onClick={() => setSelected(appointment)} className="rounded-md border border-slate-300 px-3 py-2 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50">Reschedule</button>
                       <AppointmentHistoryDrawer role="staff" id={appointment.id} startsAt={appointment.startsAt}
                         title={`${appointment.service} · ${appointment.customerName}`} customerNotes={appointment.customerNotes}
                         details={{ customerName: appointment.customerName, service: appointment.service, durationMinutes: appointment.durationMinutes, status: appointment.status }}
@@ -119,7 +134,9 @@ export default function StaffAppointments() {
                 );
               })}
             </ul>}
-      </section>
+      </section>}
+      {selected && <AppointmentDialog role="staff" appointment={{ ...selected, staffId: selected.staffId ?? "", serviceName: selected.service }}
+        staffName="You" onClose={() => setSelected(null)} onChanged={refreshAppointments} />}
     </div>
   );
 }

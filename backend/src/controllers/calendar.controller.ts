@@ -2,7 +2,7 @@ import type { Response } from "express";
 import type { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import { parseCalendarQuery } from "../lib/phase1-validation.js";
 import { ScheduleError } from "../services/schedule.service.js";
-import { readBusinessCalendar, readLegacyStaffCalendar, readProviderCalendar } from "../services/calendar.service.js";
+import { readBusinessCalendar, readLegacyStaffCalendar, readOwnStaffCalendar, readProviderCalendar } from "../services/calendar.service.js";
 
 function failure(error: unknown, res: Response) {
   if (error instanceof ScheduleError) return res.status(error.status).json({ success: false, message: error.message });
@@ -39,4 +39,12 @@ export const getBusinessStaffCalendar = async (req: AuthenticatedRequest, res: R
     if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.error });
     return res.json({ success: true, ...await readBusinessCalendar(req.user!.userId, { ...parsed.data, staffId }) });
   } catch (error) { return failure(error, res); }
+};
+
+export const getOwnStaffCalendar = async (req: AuthenticatedRequest, res: Response) => {
+  res.set("Cache-Control", "private, no-store");
+  const parsed = parseCalendarQuery(req.query);
+  if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.error });
+  try { return res.json({ success: true, ...await readOwnStaffCalendar(req.user!.userId, parsed.data) }); }
+  catch (error) { return failure(error, res); }
 };

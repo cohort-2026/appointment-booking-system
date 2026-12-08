@@ -13,7 +13,7 @@ const MAX_RECORDS = 500;
 const txOptions = { isolationLevel: "RepeatableRead", maxWait: 15_000, timeout: 20_000 } as const;
 const appointmentSelect = {
   id: true, businessId: true, soleProviderId: true, staffId: true, customerId: true, serviceId: true,
-  scheduledStart: true, scheduledEnd: true, priceAtBooking: true, bufferAfterMinutesAtBooking: true, status: true, rescheduleCount: true,
+  scheduledStart: true, scheduledEnd: true, priceAtBooking: true, bufferAfterMinutesAtBooking: true, status: true, rescheduleCount: true, customerNotes: true,
   customer: { select: { firstName: true, lastName: true } },
   service: { select: { name: true, durationMinutes: true, expectedPrice: true, businessId: true, soleProviderId: true } },
   staff: { select: { businessId: true, user: { select: { firstName: true, lastName: true } } } },
@@ -21,7 +21,7 @@ const appointmentSelect = {
 type CalendarAppointment = Prisma.AppointmentGetPayload<{ select: typeof appointmentSelect }>;
 type Tx = Prisma.TransactionClient;
 
-function appointmentSummary(appointment: CalendarAppointment, resource: ScheduleResource, now: Date) {
+function appointmentSummary(appointment: CalendarAppointment, resource: ScheduleResource, now: Date, actor?: "OWNER" | "PROVIDER" | "STAFF") {
   const validScope = resource.kind === "business"
     ? appointment.businessId === resource.id && !appointment.soleProviderId &&
       appointment.service.businessId === resource.id && !appointment.service.soleProviderId &&
@@ -42,10 +42,11 @@ function appointmentSummary(appointment: CalendarAppointment, resource: Schedule
     occupiedUntil: new Date(+endsAt + (blocksAvailability ? bufferAfterMinutes * 60_000 : 0)),
     durationMinutes, bufferAfterMinutes, price: price?.toString() ?? null,
     serviceId: appointment.serviceId, serviceName: appointment.service.name, status: appointment.status, blocksAvailability,
+    customerNotes: appointment.customerNotes,
     staffId: appointment.staffId, staffName: appointment.staff
       ? `${appointment.staff.user.firstName} ${appointment.staff.user.lastName ?? ""}`.trim() : null,
     customerId: appointment.customerId, customerName: `${appointment.customer.firstName} ${appointment.customer.lastName ?? ""}`.trim(),
-    allowedStatuses: allowedStaffStatuses(appointment, resource.kind === "business" ? "OWNER" : "PROVIDER", now),
+    allowedStatuses: allowedStaffStatuses(appointment, actor ?? (resource.kind === "business" ? "OWNER" : "PROVIDER"), now),
     rescheduleCount: appointment.rescheduleCount, ...ownerReschedulePolicy(appointment, now),
   };
 }
@@ -53,7 +54,7 @@ function appointmentSummary(appointment: CalendarAppointment, resource: Schedule
 /** Compute overlap in PostgreSQL BEFORE limiting, including legacy ends and active recovery.
  * No arbitrary look-back and no fetching all provider history into application memory.
  */
-async function rangeAppointments(tx: Tx, resource: ScheduleResource, range: ScheduleRange, now: Date) {
+async function rangeAppointments(tx: Tx, resource: ScheduleResource, range: ScheduleRange, now: Date, actor?: "STAFF") {
   const scope = resource.kind === "sole" ? Prisma.sql`a."soleProviderId" = ${resource.id}`
     : Prisma.sql`a."businessId" = ${resource.id}${resource.staffId ? Prisma.sql` AND a."staffId" = ${resource.staffId}` : Prisma.empty}`;
   const ids = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
@@ -67,9 +68,15 @@ async function rangeAppointments(tx: Tx, resource: ScheduleResource, range: Sche
   const appointments = await tx.appointment.findMany({
     where: { id: { in: ids.map(row => row.id) }, ...(resource.kind === "sole"
       ? { soleProviderId: resource.id } : { businessId: resource.id, ...(resource.staffId ? { staffId: resource.staffId } : {}) }) },
-    orderBy: [{ scheduledStart: "asc" }, { id: "asc" }], select: appointmentSelect,
+    orderBy: [{ scheduledStart: "asc" }, { id: "asc" }], select: { ...appointmentSelect,
+      customer: { select: { ...appointmentSelect.customer.select, privateClientNotes: {
+        where: resource.kind === "business" ? { businessId: resource.id } : { soleProviderId: resource.id },
+        orderBy: { createdAt: "desc" }, select: { body: true },
+      } } },
+    },
   });
-  return appointments.map(appointment => appointmentSummary(appointment, resource, now));
+  return appointments.map(appointment => ({ ...appointmentSummary(appointment, resource, now, actor),
+    clientNotes: appointment.customer.privateClientNotes.map(note => note.body) }));
 }
 
 function calendarSchedule(schedule: Awaited<ReturnType<typeof readEffectiveSchedule>>, staffId: string | null) {
@@ -142,5 +149,26 @@ export async function readLegacyStaffCalendar(userId: string, staffId: string) {
     if (appointments.length > MAX_RECORDS) throw new ScheduleError("Too many appointments. Request this staff calendar with from and to.", 422);
     return { availability: schedule.weeklyAvailability,
       appointments: appointments.map(appointment => appointmentSummary(appointment, resource, now)) };
+  }, txOptions);
+}
+
+/** Staff identity comes exclusively from the authenticated session, never a query ID. */
+export async function readOwnStaffCalendar(userId: string, range: ScheduleRange) {
+  return prisma.$transaction(async tx => {
+    const member = await tx.businessStaff.findUnique({ where: { userId }, select: {
+      id: true, businessId: true, title: true, active: true, inheritsBusinessHours: true,
+      user: { select: { firstName: true, lastName: true } },
+    } });
+    if (!member) throw new ScheduleError("Staff profile not found", 404);
+    const resource = { kind: "business" as const, id: member.businessId, staffId: member.id };
+    const schedule = await readEffectiveSchedule(tx, resource, range);
+    const appointments = await rangeAppointments(tx, resource, range, new Date(), "STAFF");
+    return { timeZone: schedule.timeZone, range: { from: range.from, to: range.to },
+      availability: schedule.weeklyAvailability,
+      staff: [{ id: member.id, name: `${member.user.firstName} ${member.user.lastName ?? ""}`.trim(),
+        title: member.title, active: member.active, inheritsBusinessSchedule: member.inheritsBusinessHours }],
+      appointments: appointments.map(({ price: _price, customerId: _customerId, ...appointment }) => ({ ...appointment,
+        ...(!member.active ? { canReschedule: false, rescheduleBlockReason: "Your staff account is inactive." } : {}) })),
+      ...calendarSchedule(schedule, member.id) };
   }, txOptions);
 }
