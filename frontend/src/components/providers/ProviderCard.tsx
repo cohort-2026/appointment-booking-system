@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom"
-import { ArrowRight, Clock, MapPin } from "lucide-react"
+import { ArrowRight, Clock, MapPin, Star } from "lucide-react" // <-- Added Star
 
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
@@ -8,8 +8,6 @@ import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import type { Provider } from "../../types/providers"
 import { KIND_STYLE, formatRand } from "@/lib/providerKind"
-
-
 
 function lowestPrice(provider: Provider) {
   const prices = provider.services.flatMap((service) =>
@@ -63,7 +61,23 @@ export default function ProviderCard({ provider, dashboard = false }: { provider
           </AvatarFallback>
         </Avatar>
 
-        <h3 className="mt-3 text-lg font-semibold leading-tight">{provider.name}</h3>
+        {/* --- UPDATED NAME & RATING ROW --- */}
+        <div className="mt-3 flex items-start justify-between gap-2">
+          <h3 className="text-lg font-semibold leading-tight truncate">{provider.name}</h3>
+          <div className="flex items-center gap-1 shrink-0 pt-0.5">
+            <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+            <span className="text-sm font-bold text-slate-900">
+              {provider.averageRating || "New"}
+            </span>
+            {provider.reviewCount ? (
+              <span className="text-sm font-normal text-muted-foreground">
+                ({provider.reviewCount})
+              </span>
+            ) : null}
+          </div>
+        </div>
+        {/* ---------------------------------- */}
+
         <p className="mt-1 flex items-center gap-1 text-sm text-muted-foreground">
           {provider.category}
           {provider.city && (

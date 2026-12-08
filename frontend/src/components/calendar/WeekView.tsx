@@ -51,7 +51,7 @@ export default function WeekView({ currentDate, appointments, availability, onSa
                   const start = timeFormatter.format(new Date(appointment.date));
                   const end = timeFormatter.format(new Date(appointment.endsAt!));
                   return <AppointmentHistoryDrawer key={appointment.id} id={appointment.id} role={role} startsAt={appointment.date}
-                    title={`${appointment.serviceName} · ${appointment.customerName}`} onSaved={() => onSaved?.()}
+                    title={`${appointment.serviceName} · ${appointment.customerName}`} customerNotes={appointment.customerNotes} onSaved={() => onSaved?.()}
                     trigger={<button type="button" className="absolute overflow-hidden rounded border border-sky-300 bg-sky-100 px-1 text-left text-xs text-sky-950 hover:bg-sky-200 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-sky-700" style={{
                     top: (block.startMinute - range.start) * HOUR_HEIGHT / 60,
                     height: (block.endMinute - block.startMinute) * HOUR_HEIGHT / 60,

@@ -85,6 +85,7 @@ export type BusinessAppointment = {
   status: AppointmentStatus;
   price?: number;
   durationMinutes?: number;
+  customerNotes?: string | null;
 };
 
 type NavItem = {
@@ -471,6 +472,7 @@ export default function BusinessAppointments() {
                               <td className="px-6 py-4">
                                 <p className="font-medium text-slate-800">{appt.service}</p>
                                 <p className="text-xs text-slate-400">R{appt.price ?? 0}</p>
+                                {appt.customerNotes && <p className="mt-1 max-w-xs whitespace-pre-wrap text-xs text-amber-800">Customer booking note: {appt.customerNotes}</p>}
                               </td>
 
                               {/* Provider */}
@@ -489,7 +491,7 @@ export default function BusinessAppointments() {
                                 <div className="inline-flex items-center gap-2">
                                   <span className="capitalize">{appt.status.toLowerCase().replaceAll("_", " ")}</span>
                                   <AppointmentHistoryDrawer role="business" id={appt.id} startsAt={appt.time}
-                                    title={`${appt.service} · ${appt.customerName}`} onSaved={status =>
+                                    title={`${appt.service} · ${appt.customerName}`} customerNotes={appt.customerNotes} onSaved={status =>
                                       setAppointments(current => current.map(item => item.id === appt.id ? { ...item, status } : item))}
                                   />
                                 </div>

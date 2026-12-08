@@ -10,6 +10,9 @@ import publicProviderRoutes from "./routes/public-provider.routes.js";
 import staffRoutes from "./routes/staff.routes.js";
 import adminRoutes from "./routes/admin.routes.js";
 import { appointmentRemindersRoutes } from "./routes/appointment-reminders.routes.js";
+import reviewRoutes from "./routes/review.routes.js";
+import { clientRoutes } from "./routes/client.routes.js";
+import { analyticsRoutes } from "./routes/analytics.routes.js";
 
 const app = express();
 const FRONTEND_ORIGIN = process.env.FRONTEND_ORIGIN ?? "http://localhost:5173";
@@ -36,9 +39,12 @@ app.use("/api/provider", providerRoutes);
 app.use("/api/business", businessRoutes);
 app.use("/api/customer", customerRoutes);
 app.use("/api/providers", publicProviderRoutes);
+app.use("/api/reviews", reviewRoutes);
 app.use("/api/staff", staffRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/jobs", appointmentRemindersRoutes);
+app.use("/api/business", clientRoutes("business"), analyticsRoutes("business"));
+app.use("/api/provider", clientRoutes("provider"), analyticsRoutes("provider"));
 
 app.get("/api/health", async (_req, res) => {
   try {

@@ -8,6 +8,12 @@ datasource db {
 }
 
 model User {
+  timeOffCreated         TimeOff[]
+  requestedUpgrades      UpgradeRequest[]   @relation("UpgradeRequester")
+  reviewedUpgrades       UpgradeRequest[]   @relation("UpgradeReviewer")
+  authoredClientNotes    ClientNote[]       @relation("NoteAuthor")
+  privateClientNotes     ClientNote[]       @relation("NoteCustomer")
+  moderatedReviews       Review[]
   id                     String             @id @default(uuid())
   email                  String             @unique
   passwordHash           String
@@ -33,6 +39,12 @@ model User {
 }
 
 model SoleProvider {
+  slug                    String?                @unique
+  slugChangedAt           DateTime?
+  onboardingCompletedAt   DateTime?
+  timeOff                 TimeOff[]
+  upgradeRequests         UpgradeRequest[]
+  clientNotes             ClientNote[]
   timeZone                String                 @default("Africa/Johannesburg")
   cancellationCutoffHours Int                    @default(24)
   id                      String                 @id @default(uuid())
@@ -53,6 +65,12 @@ model SoleProvider {
 }
 
 model Business {
+  slug                    String?                @unique
+  slugChangedAt           DateTime?
+  onboardingCompletedAt   DateTime?
+  timeOff                 TimeOff[]
+  upgradeRequests         UpgradeRequest[]
+  clientNotes             ClientNote[]
   timeZone                String                 @default("Africa/Johannesburg")
   cancellationCutoffHours Int                    @default(24)
   id                      String                 @id @default(uuid())
@@ -76,17 +94,20 @@ model Business {
 }
 
 model BusinessStaff {
-  id           String         @id @default(uuid())
-  businessId   String
-  userId       String         @unique
-  title        String?
-  createdAt    DateTime       @default(now())
-  updatedAt    DateTime       @updatedAt
-  appointments Appointment[]
-  availability Availability[]
-  business     Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  user         User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  services     StaffService[]
+  active                Boolean        @default(true)
+  inheritsBusinessHours Boolean        @default(true)
+  timeOff               TimeOff[]
+  id                    String         @id @default(uuid())
+  businessId            String
+  userId                String         @unique
+  title                 String?
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+  appointments          Appointment[]
+  availability          Availability[]
+  business              Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user                  User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  services              StaffService[]
 }
 
 model BusinessAvailability {
@@ -100,7 +121,7 @@ model BusinessAvailability {
   updatedAt  DateTime @updatedAt
   business   Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
 
-  @@unique([businessId, dayOfWeek])
+  @@index([businessId, dayOfWeek])
   @@index([dayOfWeek])
 }
 
@@ -124,6 +145,8 @@ model StaffInvitation {
 }
 
 model Package {
+  upgradesFrom          UpgradeRequest[]       @relation("UpgradeFrom")
+  upgradesTo            UpgradeRequest[]       @relation("UpgradeTo")
   id                    String                 @id @default(uuid())
   providerType          ProviderType
   tier                  PackageTier
@@ -231,6 +254,9 @@ model Availability {
 }
 
 model Appointment {
+  review                      Review?
+  reviewRequestDueAt          DateTime?
+  reviewRequestSentAt         DateTime?
   id                          String             @id @default(uuid())
   customerId                  String
   serviceId                   String
@@ -263,6 +289,9 @@ model Appointment {
   soleProvider                SoleProvider?      @relation(fields: [soleProviderId], references: [id])
   staff                       BusinessStaff?     @relation(fields: [staffId], references: [id])
 
+  @@index([businessId, scheduledStart])
+  @@index([businessId, customerId])
+  @@index([soleProviderId, customerId])
   @@index([customerId])
   @@index([serviceId])
   @@index([soleProviderId])
@@ -277,6 +306,8 @@ model Appointment {
 
 /// Append-only audit history. Lifecycle code writes the change and event in one transaction.
 model AppointmentEvent {
+  oldStaffId        String?
+  newStaffId        String?
   id                String               @id @default(uuid())
   appointmentId     String
   type              AppointmentEventType
@@ -344,6 +375,7 @@ enum AppointmentEventType {
 }
 
 enum OutboxMessageKind {
+  REVIEW_REQUEST
   CONFIRMATION
   BOOKING_ALERT
   CANCELLATION
@@ -405,4 +437,88 @@ model AuthRateLimit {
   expiresAt DateTime @db.Timestamptz(6)
 
   @@index([expiresAt])
+}
+
+model TimeOff {
+  id              String         @id @default(uuid())
+  businessId      String?
+  staffId         String?
+  soleProviderId  String?
+  startsAt        DateTime
+  endsAt          DateTime
+  reason          String?        @db.VarChar(500)
+  createdByUserId String
+  createdAt       DateTime       @default(now())
+  business        Business?      @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  staff           BusinessStaff? @relation(fields: [staffId], references: [id], onDelete: Restrict)
+  soleProvider    SoleProvider?  @relation(fields: [soleProviderId], references: [id], onDelete: Restrict)
+  createdBy       User           @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, startsAt])
+  @@index([staffId, startsAt])
+  @@index([soleProviderId, startsAt])
+}
+
+enum UpgradeRequestStatus {
+  OPEN
+  APPROVED
+  DECLINED
+}
+
+model UpgradeRequest {
+  id                String               @id @default(uuid())
+  businessId        String?
+  soleProviderId    String?
+  fromPackageId     String
+  toPackageId       String
+  requestedByUserId String
+  reviewedByUserId  String?
+  status            UpgradeRequestStatus @default(OPEN)
+  reason            String?              @db.VarChar(500)
+  createdAt         DateTime             @default(now())
+  reviewedAt        DateTime?
+  business          Business?            @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  soleProvider      SoleProvider?        @relation(fields: [soleProviderId], references: [id], onDelete: Restrict)
+  fromPackage       Package              @relation("UpgradeFrom", fields: [fromPackageId], references: [id], onDelete: Restrict)
+  toPackage         Package              @relation("UpgradeTo", fields: [toPackageId], references: [id], onDelete: Restrict)
+  requester         User                 @relation("UpgradeRequester", fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  reviewer          User?                @relation("UpgradeReviewer", fields: [reviewedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, status])
+  @@index([soleProviderId, status])
+}
+
+model ClientNote {
+  id             String        @id @default(uuid())
+  businessId     String?
+  soleProviderId String?
+  customerId     String
+  authorUserId   String
+  body           String        @db.VarChar(1000)
+  createdAt      DateTime      @default(now())
+  business       Business?     @relation(fields: [businessId], references: [id], onDelete: Restrict)
+  soleProvider   SoleProvider? @relation(fields: [soleProviderId], references: [id], onDelete: Restrict)
+  customer       User          @relation("NoteCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  author         User          @relation("NoteAuthor", fields: [authorUserId], references: [id], onDelete: Restrict)
+
+  @@index([businessId, customerId, createdAt])
+  @@index([soleProviderId, customerId, createdAt])
+}
+
+model Review {
+  id             String      @id @default(uuid())
+  appointmentId  String      @unique
+  rating         Int
+  comment        String?     @db.VarChar(500)
+  ownerReply     String?     @db.VarChar(500)
+  repliedAt      DateTime?
+  hidden         Boolean     @default(false)
+  hiddenReason   String?     @db.VarChar(500)
+  hiddenByUserId String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  appointment    Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  hiddenBy       User?       @relation(fields: [hiddenByUserId], references: [id], onDelete: Restrict)
+
+  @@index([hidden, createdAt])
 }

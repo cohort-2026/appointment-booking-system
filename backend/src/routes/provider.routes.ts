@@ -15,6 +15,9 @@ import {
 	updateProviderService,
 } from "../controllers/provider.controller.js";
 import { authenticate, requireRole } from "../middleware/auth.middleware.js";
+import { getTimeOff, postTimeOff, removeTimeOff } from "../controllers/time-off.controller.js";
+import { getProviderCalendar } from "../controllers/calendar.controller.js";
+import { getOwnerRescheduleOptions, rescheduleOwnerAppointment } from "../controllers/owner-appointment.controller.js";
 
 const router: ReturnType<typeof Router> = Router();
 
@@ -27,8 +30,14 @@ router.patch("/services/:serviceId", authenticate, requireRole("SOLE_PROVIDER"),
 router.delete("/services/:serviceId", authenticate, requireRole("SOLE_PROVIDER"), deactivateProviderService);
 router.get("/availability", authenticate, requireRole("SOLE_PROVIDER"), getProviderAvailability);
 router.put("/availability", authenticate, requireRole("SOLE_PROVIDER"), replaceProviderAvailability);
+router.get("/time-off", authenticate, requireRole("SOLE_PROVIDER"), getTimeOff("sole"));
+router.post("/time-off", authenticate, requireRole("SOLE_PROVIDER"), postTimeOff("sole"));
+router.delete("/time-off/:id", authenticate, requireRole("SOLE_PROVIDER"), removeTimeOff("sole"));
 router.get("/appointments", authenticate, requireRole("SOLE_PROVIDER"), getProviderAppointments);
+router.get("/calendar", authenticate, requireRole("SOLE_PROVIDER"), getProviderCalendar);
 router.patch("/appointments/:id/status", authenticate, requireRole("SOLE_PROVIDER"), updateAppointmentStatus("PROVIDER"));
+router.get("/appointments/:id/reschedule-options", authenticate, requireRole("SOLE_PROVIDER"), getOwnerRescheduleOptions("PROVIDER"));
+router.patch("/appointments/:id/reschedule", authenticate, requireRole("SOLE_PROVIDER"), rescheduleOwnerAppointment("PROVIDER"));
 router.get("/packages", authenticate, requireRole("SOLE_PROVIDER"), getProviderPackages);
 router.patch("/subscription", authenticate, requireRole("SOLE_PROVIDER"), changeProviderSubscription);
 

@@ -3,6 +3,8 @@ import bcrypt from "bcryptjs";
 import prisma from "../lib/prisma.js";
 import jwt from "jsonwebtoken";
 import { hashStaffInvitationToken } from "../lib/staff-invitation.js";
+import { lockProviderSchedule } from "../services/schedule.service.js";
+import { isBookingWriteConflict } from "../services/booking.service.js";
 import { normalizePhone as normalizeAccountPhone } from "../lib/phone.js";
 import type { AuthenticatedRequest } from "../middleware/auth.middleware.js";
 import {
@@ -1425,6 +1427,7 @@ export const acceptStaffInvitation = async (req: Request, res: Response) => {
       if (!invitation || invitation.acceptedAt || invitation.expiresAt <= now) {
         throw new Error("STAFF_INVITATION_INVALID");
       }
+      await lockProviderSchedule(tx, { kind: "business", id: invitation.businessId });
 
       if (await tx.user.findUnique({ where: { email: invitation.email }, select: { id: true } })) {
         throw new Error("STAFF_INVITATION_ACCOUNT_EXISTS");
@@ -1480,7 +1483,7 @@ export const acceptStaffInvitation = async (req: Request, res: Response) => {
           });
         }
       }
-    }, { maxWait: 15_000, timeout: 20_000 });
+    }, { isolationLevel: "Serializable", maxWait: 15_000, timeout: 20_000 });
 
     return res.status(201).json({
       success: true,
@@ -1495,6 +1498,9 @@ export const acceptStaffInvitation = async (req: Request, res: Response) => {
     }
     if (error instanceof Error && error.message === "STAFF_INVITATION_SERVICES_CHANGED") {
       return res.status(409).json({ success: false, message: "A selected service is no longer available. Ask the business owner to send a new invitation." });
+    }
+    if (isBookingWriteConflict(error)) {
+      return res.status(409).json({ success: false, message: "Staff or services changed while accepting. Refresh and try again." });
     }
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
       return res.status(409).json({ success: false, message: "An account already exists for this email or phone number" });

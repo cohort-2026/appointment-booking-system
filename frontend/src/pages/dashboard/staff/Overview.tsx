@@ -1,10 +1,20 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import toast from "react-hot-toast";
+import AppointmentHistoryDrawer from "../../../components/booking/AppointmentHistoryDrawer";
 import { fetchStaffDashboard, type StaffDashboardResponse } from "../../../services/staff";
 
-function formatTime(value: string) {
-  return new Date(value).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+function formatDateTime(value: string) {
+  return new Intl.DateTimeFormat("en-ZA", {
+    weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit",
+    timeZone: "Africa/Johannesburg",
+  }).format(new Date(value));
+}
+
+function formatBookingDate(value: string) {
+  return new Intl.DateTimeFormat("en-ZA", {
+    day: "numeric", month: "short", year: "numeric", timeZone: "Africa/Johannesburg",
+  }).format(new Date(value));
 }
 
 export default function StaffOverview() {
@@ -46,20 +56,33 @@ export default function StaffOverview() {
 
       <section className="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <div className="flex items-center justify-between border-b border-slate-100 p-5">
-          <div><h2 className="font-bold text-slate-900">Today's schedule</h2><p className="mt-1 text-sm text-slate-500">Upcoming appointments assigned to you</p></div>
+          <div><h2 className="font-bold text-slate-900">Upcoming schedule</h2><p className="mt-1 text-sm text-slate-500">Your next appointments</p></div>
           <Link to="/dashboard/staff/appointments" className="text-sm font-semibold text-sky-700 hover:underline">All appointments</Link>
         </div>
-        {!data?.todayAppointments.length ? (
-          <p className="p-8 text-center text-sm text-slate-500">No appointments scheduled for today.</p>
+        {!data?.appointments.length ? (
+          <p className="p-8 text-center text-sm text-slate-500">No upcoming appointments assigned to you.</p>
         ) : (
           <ul className="divide-y divide-slate-100">
-            {data.todayAppointments.map((appointment) => (
+            {data.appointments.map((appointment) => (
               <li key={appointment.id} className="flex flex-col gap-2 p-5 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex items-center gap-4">
-                  <time className="w-20 font-semibold text-slate-800">{formatTime(appointment.startsAt)}</time>
-                  <div><p className="font-semibold text-slate-900">{appointment.customerName}</p><p className="text-sm text-slate-500">{appointment.service} · {appointment.durationMinutes} min</p></div>
+                <div className="min-w-0">
+                  <p className="font-semibold text-slate-900">{appointment.customerName}</p>
+                  <p className="text-sm text-slate-500">{appointment.service} · {appointment.durationMinutes} min</p>
+                  <time className="mt-1 block text-xs text-slate-500">{formatDateTime(appointment.startsAt)}</time>
+                  {appointment.customerNotes && <p className="mt-1 text-xs text-amber-800">Customer booking note · {formatBookingDate(appointment.startsAt)}: {appointment.customerNotes}</p>}
                 </div>
-                <span className="w-fit rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">{appointment.status.replace("_", " ")}</span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="w-fit rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">{appointment.status.toLowerCase().replaceAll("_", " ")}</span>
+                  <AppointmentHistoryDrawer role="staff" id={appointment.id} startsAt={appointment.startsAt}
+                    title={`${appointment.service} · ${appointment.customerName}`} customerNotes={appointment.customerNotes}
+                    details={{ customerName: appointment.customerName, service: appointment.service, durationMinutes: appointment.durationMinutes, status: appointment.status }}
+                    onSaved={() => {
+                      void fetchStaffDashboard()
+                        .then(setData)
+                        .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Unable to refresh your dashboard."));
+                    }}
+                  />
+                </div>
               </li>
             ))}
           </ul>

@@ -263,7 +263,13 @@ function appointmentError(res: Response, error: unknown) {
 export const getCustomerAppointment = async (req: AuthenticatedRequest, res: Response) => {
   try {
     const appointment = await findCustomerAppointment(appointmentOwner(req));
-    return res.json({ success: true, appointment: customerAppointmentDetails(appointment) });
+    const review = appointment.status === "COMPLETED"
+      ? await prisma.review.findUnique({
+        where: { appointmentId: appointment.id },
+        select: { id: true, rating: true, comment: true, createdAt: true },
+      })
+      : null;
+    return res.json({ success: true, appointment: customerAppointmentDetails(appointment, review) });
   } catch (error) {
     return appointmentError(res, error);
   }
