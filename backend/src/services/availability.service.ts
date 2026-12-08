@@ -1,4 +1,4 @@
-import { parseBookingDate, bookingWeekday } from "../lib/time.js";
+import { parseBookingDate, bookingWeekday, bookingDate, DAY_MS } from "../lib/time.js";
 export type AvailabilityWindow = {
   dayOfWeek: number;
   startTime: string;
@@ -17,6 +17,13 @@ export type AppointmentSlot = {
   status: "AVAILABLE" | "BOOKED";
   recoveryUntil?: Date;
 };
+
+export type TimeInterval = { startsAt: Date; endsAt: Date };
+
+/** Half-open intervals: an exact adjacent boundary is allowed. */
+export function intervalsOverlap(first: TimeInterval, second: TimeInterval): boolean {
+  return first.startsAt < second.endsAt && first.endsAt > second.startsAt;
+}
 
 export function timeRangesOverlap(
   firstStart: Date,
@@ -44,11 +51,12 @@ export function intersectAvailabilityWindows(
   businessWindows: AvailabilityWindow[],
   staffWindows: AvailabilityWindow[],
   dayOfWeek: number,
+  inheritsBusinessHours = staffWindows.length === 0,
 ): AvailabilityWindow[] {
   const businessDay = businessWindows.filter((window) => window.active && window.dayOfWeek === dayOfWeek);
   const staffDay = staffWindows.filter((window) => window.active && window.dayOfWeek === dayOfWeek);
 
-  if (staffWindows.length === 0) {
+  if (inheritsBusinessHours) {
     return businessDay;
   }
 
@@ -78,6 +86,7 @@ export function generateAppointmentSlots(input: {
   bufferAfterMinutes?: number;
   availability: AvailabilityWindow[];
   bookedRanges: BookedRange[];
+  blockedRanges?: TimeInterval[];
   now?: Date;
 }): AppointmentSlot[] {
   const date = parseBookingDate(input.date);
@@ -87,17 +96,7 @@ export function generateAppointmentSlots(input: {
   const duration = input.durationMinutes + buffer;
   const now = input.now ?? new Date();
   const dayOfWeek = bookingWeekday(date);
-  // Merge overlapping/adjacent working intervals, preserving actual breaks.
-  const intervals = input.availability.filter(w => w.active && w.dayOfWeek === dayOfWeek)
-    .map(w => [parseMinutes(w.startTime), parseMinutes(w.endTime)])
-    .filter((p): p is [number, number] => p[0] !== null && p[1] !== null && p[0]! < p[1]!)
-    .sort((a, b) => a[0] - b[0]);
-  const merged: Array<[number, number]> = [];
-  for (const [start, end] of intervals) {
-    const last = merged.at(-1);
-    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
-    else merged.push([start, end]);
-  }
+  const merged = workingIntervals(input.availability, dayOfWeek);
   const occupied = input.bookedRanges.map(booking => {
     const start = booking.start.getTime();
     const serviceEnd = start + booking.durationMinutes * 60_000;
@@ -122,8 +121,77 @@ export function generateAppointmentSlots(input: {
       if (minute + requiredMinutes > end) continue;
       const isBooked = occupied.some(booking =>
         timeRangesOverlap(startsAt, duration, booking.start, booking.occupiedMinutes));
-      slots.push({ startsAt, status: isBooked ? "BOOKED" : "AVAILABLE" });
+      const blocked = input.blockedRanges?.some(block => intervalsOverlap(
+        { startsAt, endsAt: new Date(instant + duration * 60_000) }, block,
+      ));
+      slots.push({ startsAt, status: isBooked || blocked ? "BOOKED" : "AVAILABLE" });
     }
   }
   return slots;
+}
+
+/** One interval interpretation for slot generation and existing-visit protection. */
+function workingIntervals(availability: AvailabilityWindow[], dayOfWeek: number): Array<[number, number]> {
+  const intervals = availability.filter(w => w.active && w.dayOfWeek === dayOfWeek)
+    .map(w => [parseMinutes(w.startTime), parseMinutes(w.endTime)])
+    .filter((p): p is [number, number] => p[0] !== null && p[1] !== null && p[0]! < p[1]!)
+    .sort((a, b) => a[0] - b[0]);
+  const merged: Array<[number, number]> = [];
+  for (const [start, end] of intervals) {
+    const last = merged.at(-1);
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else merged.push([start, end]);
+  }
+  return merged;
+}
+
+/** Preserve existing visits inside the new hours without requiring a new grid anchor.
+ * Like generateAppointmentSlots, final recovery may extend past the last closing;
+ * service+recovery must fit before an internal break.
+ */
+export function appointmentFitsAvailability(startsAt: Date, durationMinutes: number,
+  bufferAfterMinutes: number, availability: AvailabilityWindow[]): boolean {
+  if (!Number.isFinite(startsAt.getTime()) || !Number.isFinite(durationMinutes) || durationMinutes <= 0 ||
+      !Number.isFinite(bufferAfterMinutes) || bufferAfterMinutes < 0) return false;
+  const day = parseBookingDate(bookingDate(startsAt))!;
+  const minute = (startsAt.getTime() - day.getTime()) / 60000;
+  const intervals = workingIntervals(availability, bookingWeekday(startsAt));
+  return intervals.some(([start, end], index) => minute >= start &&
+    minute + durationMinutes + (index === intervals.length - 1 ? 0 : bufferAfterMinutes) <= end);
+}
+
+/** Expand the same merged weekly windows used by the fixed-start generator. */
+export function availabilityIntervalsForRange(availability: AvailabilityWindow[], from: Date, to: Date): TimeInterval[] {
+  const result: TimeInterval[] = [];
+  for (let day = parseBookingDate(bookingDate(from))!; day < to; day = new Date(+day + DAY_MS)) {
+    for (const [start, end] of workingIntervals(availability, bookingWeekday(day))) {
+      const startsAt = new Date(Math.max(+from, +day + start * 60_000));
+      const endsAt = new Date(Math.min(+to, +day + end * 60_000));
+      if (startsAt < endsAt) result.push({ startsAt, endsAt });
+    }
+  }
+  return result;
+}
+
+/** Union overlapping blocks before subtraction so leave is never counted twice. */
+export function subtractTimeOff(working: TimeInterval[], blocks: TimeInterval[]): TimeInterval[] {
+  const merged: Array<{ start: number; end: number }> = [];
+  for (const block of [...blocks].sort((a, b) => +a.startsAt - +b.startsAt)) {
+    const last = merged.at(-1);
+    if (last && +block.startsAt <= last.end) last.end = Math.max(last.end, +block.endsAt);
+    else merged.push({ start: +block.startsAt, end: +block.endsAt });
+  }
+  return working.flatMap(window => {
+    const result: TimeInterval[] = [];
+    let cursor = +window.startsAt;
+    for (const block of merged) {
+      if (block.end <= cursor) continue;
+      if (block.start >= +window.endsAt) break;
+      if (block.start > cursor) result.push({ startsAt: new Date(cursor), endsAt: new Date(block.start) });
+      cursor = Math.max(cursor, block.end);
+      if (cursor >= +window.endsAt) break;
+    }
+    if (cursor < +window.endsAt) result.push({ startsAt: new Date(cursor), endsAt: new Date(window.endsAt) });
+    return result;
+  });
 }

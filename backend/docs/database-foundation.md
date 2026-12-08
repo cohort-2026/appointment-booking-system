@@ -1,0 +1,143 @@
+# Sprint 2 database foundation
+
+This is shared data structure, not a new API framework. Extend the existing
+role-based routers/controllers and validators as domain work is implemented.
+No new route, response wrapper, contracts.ts file, dependency or runtime service
+is introduced. Redis is independent. Keep existing named success responses and
+{success:false,message} errors. Reuse time.ts and phase1-validation.ts; add focused
+domain validation only where needed. Existing package response compatibility stays.
+
+## What stays authoritative
+
+- User: account identity, role and authentication state.
+- Business / SoleProvider: existing provider identities. Do not add a generic
+  Provider table just to unify controller code.
+- BusinessStaff / StaffService: staff membership and service qualification.
+- Service: offered duration/price/recovery. Longer sessions can be separate services.
+- Appointment: saved visit, duration/price/recovery snapshots and lifecycle state.
+- AppointmentEvent: audit history saved atomically with appointment changes.
+- Package / ProviderSubscription: catalogue and entitlement/subscription history.
+
+A client is a User linked through a provider's appointments. No new Client or
+Booking table is necessary. Calculated readiness, client counts and ratings
+averages are not stored as competing sources of truth.
+
+## Additions and owners
+
+| Domain | Data supplied | Endpoint/service work still needed |
+| --- | --- | --- |
+| Member 1: scheduling | TimeOff; BusinessStaff.active/inheritsBusinessHours; split business hours; AppointmentEvent old/new staff IDs | Effective schedules; safe staff/hour/service edits; clash checks; calendar and owner moves; booking integration |
+| Member 3: plans/setup | UpgradeRequest; slugs, slugChangedAt, onboardingCompletedAt | Catalogue/usage; eligibility and decisions; slug allocation/edit rules; readiness |
+| Member 4: clients/insights | ClientNote; provider/customer appointment indexes | Scoped clients/history/notes; reporting definitions and CSV |
+| Reviews backend owner, with Member 5 frontend | Review; appointment review-request dates; REVIEW_REQUEST kind | Owned-completed-visit eligibility; review/reply/moderation APIs; delivery if agreed |
+
+## Scheduling semantics
+
+TimeOff requires exactly one businessId, staffId or soleProviderId and endsAt >
+startsAt. Staff leave uses staffId ONLY; derive the business through BusinessStaff.
+Business closures use businessId ONLY. Use UTC instants. createdByUserId is derived
+from authentication; reasons remain private to permitted operational users.
+The database does not reject overlapping leave or clashes with appointments.
+
+Existing staff remain active. Any previously saved Availability rows, including
+inactive ones, set inheritsBusinessHours=false. Staff without rows retain true.
+For the future API, preserve the existing inheritsBusinessSchedule response name
+and map it to this DB field. Explicit false with no rows means unavailable;
+true means inherit the business schedule. Update all writers/readers together.
+
+BusinessAvailability no longer has one unique row per weekday, allowing split
+shifts. The existing validator already checks non-overlapping intervals. Existing
+business GET/PUT handlers still collapse/restrict rows: extend those handlers and
+the editor before claiming split-shift UI support. Do not add parallel hours APIs.
+
+IMPORTANT: current booking/invitation/hours writers are unchanged. They do NOT yet
+honour TimeOff, staff active or the explicit inheritance flag. Do not manually add
+leave or deactivate staff expecting availability to be blocked. Member 1 integrates
+these into existing availability, booking AND rescheduling with coordinated
+transactions. Generate fixed starts from working intervals and then reject leave
+conflicts; do not shift anchors by turning leave into new weekly opening times.
+
+oldStaffId/newStaffId are nullable audit strings, not new staff relationships.
+Future move code writes them with old/new schedule values in the same transaction.
+
+## Plans and public setup
+
+UpgradeRequest has exactly one provider scope, different from/to packages and at
+most one OPEN request per provider. Partial unique indexes enforce the last rule.
+An admin decision must validate current subscription/target type and update the
+subscription atomically. These rules are not supplied by a table. Approval is not
+proof of payment. Keep the existing paid-upgrade protection until replacing it
+with the agreed workflow. Capacity counting and eligibility are agreed with Member 1.
+
+The migration backfills slugs for existing providers. New registration code is
+unchanged and can leave slug null. Add allocation/unique-conflict handling in the
+existing registration/setup path later. Slugs are unique per provider table; the
+public URL needs explicit kind or distinct namespaces. Slug edit restrictions and
+onboarding timestamps require domain logic. A slug does not prove readiness.
+
+## Member 4: database handoff
+
+Query provider-scoped Appointment relationships to derive clients. Do not return
+all users, add a second customer store, or expose notes through customer APIs.
+ClientNote stores one businessId/soleProviderId, customerId, authorUserId, body
+(max 1000) and createdAt. Body must be nonempty. Derive provider and author from
+the session, validate the customer's provider relationship, and select safe fields.
+Foreign keys do not enforce that relationship or user roles. Agree staff visibility
+and deletion policy explicitly; ADMIN is not blanket private-note access.
+
+Reuse bookedDurationMinutes/bookedPrice for documented legacy snapshot fallbacks.
+Use saved values for historical reports; unknown price remains unknown. Recorded
+service value is not collected payment. Pagination can use the existing admin
+response shape with a domain-specific array such as clients or notes. Parse query
+values strictly. Reports/CSV share scope, filters and metric definitions. Use time.ts
+for SAST boundaries. Utilisation consumes Member 1's effective schedule/time-off
+reader; it does not create a second slot engine. Historical weekly schedule
+versions are not stored, so label that reporting limitation.
+
+## Reviews and notifications
+
+Review belongs to Appointment; a unique appointmentId rejects duplicates. Rating
+must be 1..5. Comment/reply/moderation text is capped at 500. The database does NOT
+check completed status, customer ownership, edit deadlines, reply rights or hiding
+permissions. Domain services enforce them. Public outputs omit private IDs/contact
+and hidden reviews. Do not assign secure-token/worker implementation implicitly
+to the frontend developer.
+
+reviewRequestDueAt/reviewRequestSentAt and REVIEW_REQUEST reserve storage for
+future agreed work. No token issuance, automatic invitation or durable worker is
+implemented. Existing notification/reminder code and limitations are unchanged.
+OutboxMessage is not a booking group or checkout-idempotency store.
+
+## Constraints, indexes and migration discipline
+
+The shared SQL includes foreign keys, scope checks, time/rating/note checks, review
+uniqueness, one-open-upgrade indexes and provider/customer query indexes. Some SQL
+checks/partial indexes are not expressible in schema.prisma; keep the migration.
+Do not db push/reset the shared database. Keep Prisma migrations authoritative;
+database/schema.sql is older reference, not an alternative setup script.
+
+Existing models have nullable provider references. Before adding stronger legacy
+scope constraints, audit real data and use a NEW reviewed migration. Endpoints must
+already ensure same-business service/staff assignments and matching appointment
+provider/service/staff ownership. A set of independent foreign keys is insufficient.
+No legacy cleanup, delete, reseed or new automatic plan assignment is performed here.
+
+The schema and migration SQL are byte-identical to earlier foundation patch 01 and
+the refined schema/contracts pack. Migration:
+20261202090000_sprint2_shared_foundations. Never edit it if already applied.
+The upgrade patches remove unused helpers/docs and improve the isolated test;
+they do not undo or replay a migration. Stop if old endpoint patches 02/03 were
+applied: those depend on the removed helpers and need separate reconciliation.
+
+## Handoff without new abstractions
+
+Keep existing domain routers and response keys; add only genuinely missing paths.
+Simple CRUD may stay in controllers. Put shared business rules and multi-record
+transactions in focused domain services. Each issue records method/path, roles,
+small request/response examples, relevant models and acceptance checks.
+
+The coordinator applies the reviewed migration once to the intended TEST branch.
+Teammates pull the schema commit, regenerate Prisma Client and use an approved dev
+connection or their own migrated local DB. Git does not carry .env. Share access
+privately; never publish credentials in issues. New schema needs get a new reviewed
+migration rather than editing this one independently in several branches.

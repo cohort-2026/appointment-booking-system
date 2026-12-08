@@ -33,6 +33,7 @@ const getNavItems = (role: UserRole) => {
         { title: "Overview", url: "/dashboard/business", icon: <Home /> },
         { title: "Appointments", url: "/dashboard/business/appointments", icon: <Calendar /> },
         { title: "Team", url: "/dashboard/business/staff", icon: <Users /> },
+        { title: "Clients", url: "/dashboard/business/clients", icon: <Users /> },
         { title: "Services", url: "/dashboard/business/services", icon: <Scissors /> },
         { title: "Analytics", url: "/dashboard/business/analytics", icon: <DollarSign /> },
         { title: "Subscription", url: "/dashboard/business/package", icon: <CreditCard /> },
@@ -42,6 +43,8 @@ const getNavItems = (role: UserRole) => {
       return [
         ...common,
         { title: "My Services", url: "/dashboard/provider/services", icon: <Scissors /> },
+        { title: "Clients", url: "/dashboard/provider/clients", icon: <Users /> },
+        { title: "Analytics", url: "/dashboard/provider/analytics", icon: <DollarSign /> },
         { title: "My Availability", url: "/dashboard/provider/availability", icon: <Clock /> },
         { title: "My Profile", url: "/dashboard/provider/profile", icon: <Users /> },
         { title: "Subscription", url: "/dashboard/provider/subscription", icon: <CreditCard /> },

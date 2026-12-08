@@ -1,7 +1,13 @@
 import { apiFetch } from "./api";
 
 export type BookingStaffOption = { id: string; name: string };
-export type BookingSlot = { startsAt: string; endsAt: string; label: string; status: "AVAILABLE" | "BOOKED"; recoveryUntil?: string };
+export type BookingSlot = { 
+  startsAt: string; 
+  endsAt: string; 
+  label: string; 
+  status: "AVAILABLE" | "BOOKED"; 
+  recoveryUntil?: string 
+};
 
 export type ProviderAvailabilityResponse = {
   success: boolean;
@@ -57,20 +63,48 @@ export function createMultipleAppointments(input: {
   }>("/customer/appointments", { method: "POST", body: JSON.stringify(input) });
 }
 
-
 export type AppointmentEvent = {
-  id: string; type: string; actor: string; createdAt: string; reason: string | null;
+  id: string; 
+  type: string; 
+  actor: string; 
+  createdAt: string; 
+  reason: string | null;
   actorUser?: { firstName: string; lastName: string | null } | null;
-  oldScheduledStart: string | null; newScheduledStart: string;
+  oldScheduledStart: string | null; 
+  newScheduledStart: string;
 };
 
 export type SavedAppointment = {
-  id: string; calendarUid?: string; time: string; endsAt: string | null; service: string; durationMinutes: number;
-  price: string | null; status: string; timeZone: string; customerNotes: string | null;
-  providerName: string; providerId: string | null; staffName: string | null;
-  address: string | null; phone: string | null; cancellationCutoffHours: number; changeDeadline: string;
-  canCancel: boolean; canReschedule: boolean; changeBlockReason: string | null; events: AppointmentEvent[];
+  id: string; 
+  calendarUid?: string; 
+  time: string; 
+  endsAt: string | null; 
+  service: string; 
+  durationMinutes: number;
+  price: string | null; 
+  status: string; 
+  timeZone: string; 
+  customerNotes: string | null;
+  providerName: string; 
+  providerId: string | null; 
+  staffName: string | null;
+  address: string | null; 
+  phone: string | null; 
+  cancellationCutoffHours: number; 
+  changeDeadline: string;
+  canCancel: boolean; 
+  canReschedule: boolean; 
+  changeBlockReason: string | null; 
+  events: AppointmentEvent[];
+  // NEW: Added Review type for S11
+  review?: {
+    id: string;
+    rating: number;
+    comment: string | null;
+    createdAt: string;
+  } | null;
 };
+
 export function fetchAppointment(id: string) {
   return apiFetch<{ success: boolean; appointment: SavedAppointment }>(`/customer/appointments/${encodeURIComponent(id)}`);
 }
@@ -87,4 +121,28 @@ export function updateAppointment(id: string, change: { startsAt: string } | { r
     `/customer/appointments/${encodeURIComponent(id)}/${action}`,
     { method: "PATCH", body: JSON.stringify(change) },
   );
+}
+
+// --- NEW REVIEW API FUNCTIONS ---
+
+export function createReview(input: { appointmentId: string; rating: number; comment?: string }) {
+  return apiFetch<{ success: boolean; review: { id: string; rating: number; comment: string | null } }>("/reviews", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function fetchProviderReviews(providerId: string) {
+  return apiFetch<{
+    success: boolean;
+    reviews: Array<{
+      id: string;
+      rating: number;
+      comment: string | null;
+      createdAt: string;
+      customer: { firstName: string; lastName: string | null };
+    }>;
+    averageRating: number | null;
+    totalReviews: number;
+  }>(`/providers/${encodeURIComponent(providerId)}/reviews`);
 }
