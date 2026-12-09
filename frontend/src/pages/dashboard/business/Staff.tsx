@@ -243,7 +243,7 @@ export default function BusinessStaff() {
 
           {/* Staff Roster Table with Skeletons */}
           <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm">
-
+            <div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" />
             <div className="overflow-x-auto">
               <table className="w-full border-collapse text-left text-sm">
                 <thead>

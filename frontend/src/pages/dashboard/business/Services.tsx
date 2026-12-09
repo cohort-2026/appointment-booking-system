@@ -246,25 +246,25 @@ export default function BusinessServices() {
           <div><p className="text-xs font-semibold uppercase tracking-widest text-sky-700">Business account</p><h1 className="mt-2 font-heading text-3xl font-bold tracking-tight">Services</h1><p className="mt-2 text-sm text-muted-foreground">Manage your service catalogue.</p></div>
           {/* Quick Metrics Bar (With Skeletons) */}
           <section className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm"><div className="p-4">
+            <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm"><div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" /><div className="p-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Total Services</p>
               <p className="mt-1 text-2xl font-bold text-slate-900">
                 {fetching ? <span className="inline-block h-6 w-8 animate-pulse rounded bg-slate-200" /> : services.length}
               </p>
             </div></Card>
-            <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm"><div className="p-4">
+            <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm"><div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" /><div className="p-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Active for Booking</p>
               <p className="mt-1 text-2xl font-bold text-emerald-600">
                 {fetching ? <span className="inline-block h-6 w-8 animate-pulse rounded bg-slate-200" /> : activeCount}
               </p>
             </div></Card>
-            <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm"><div className="p-4">
+            <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm"><div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" /><div className="p-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Paused Services</p>
               <p className="mt-1 text-2xl font-bold text-slate-500">
                 {fetching ? <span className="inline-block h-6 w-8 animate-pulse rounded bg-slate-200" /> : inactiveCount}
               </p>
             </div></Card>
-            <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm"><div className="p-4">
+            <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm"><div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" /><div className="p-4">
               <p className="text-xs font-semibold text-slate-400 uppercase tracking-wider">Staff Allocation</p>
               <button
                 onClick={() => navigate("/dashboard/business/staff")}
@@ -277,7 +277,7 @@ export default function BusinessServices() {
 
           {/* Search, Filter Toolbar & Standardized "Add Service" Button Placement */}
           <Card className="mb-6 gap-0 overflow-hidden rounded-lg py-0 shadow-sm">
-
+            <div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" />
             <section className="flex flex-col gap-4 bg-sky-50/50 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1 max-w-md">
               <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
@@ -388,7 +388,7 @@ export default function BusinessServices() {
                     svc.active ? "border-slate-200" : "border-slate-200/60 opacity-75 bg-slate-50/40"
                   }`}
                 >
-
+                  <div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" />
                   <div className="flex flex-1 flex-col">
                     <div className="flex items-start justify-between gap-3 border-b border-slate-100 bg-sky-50/50 p-4">
                       <h3 className="min-w-0 break-words font-bold text-slate-900 text-lg leading-snug">{svc.name}</h3>

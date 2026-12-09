@@ -164,7 +164,7 @@ export default function BusinessDashboard() {
           <div className="grid gap-6 xl:grid-cols-3">
             {/* Left 2 Cols: Today's Appointments */}
             <Card className="gap-0 rounded-lg py-0 shadow-sm xl:col-span-2">
-
+              <div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" />
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-sky-50/50 p-5">
                 <div>
                   <h2 className="font-bold text-slate-900">Today's appointments</h2>
@@ -252,7 +252,7 @@ export default function BusinessDashboard() {
 
             {/* Right Column: Staff Roster */}
             <Card className="gap-0 rounded-lg py-0 shadow-sm">
-
+              <div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" />
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-sky-50/50 p-5">
                 <div>
                   <h2 className="font-bold text-slate-900">Staff Availability</h2>
@@ -328,7 +328,7 @@ export default function BusinessDashboard() {
           {/* Bottom Grid: Active Package & Quick actions */}
           <section className="mt-6 grid gap-6 md:grid-cols-2">
             {/* Active Subscription Summary (With Skeleton) */}
-            <Card className="gap-0 rounded-lg py-0 shadow-sm"><CardContent className="p-6">
+            <Card className="gap-0 rounded-lg py-0 shadow-sm"><div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" /><CardContent className="p-6">
               {fetching ? (
                 <div className="space-y-4 animate-pulse">
                   <div className="h-4 w-24 rounded bg-slate-200" />
@@ -379,7 +379,7 @@ export default function BusinessDashboard() {
             </CardContent></Card>
 
             {/* Quick actions Shortcuts */}
-            <Card className="gap-0 rounded-lg py-0 shadow-sm"><CardContent className="p-6">
+            <Card className="gap-0 rounded-lg py-0 shadow-sm"><div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" /><CardContent className="p-6">
               <h2 className="font-bold text-slate-900">Quick actions</h2>
               <p className="mt-0.5 text-xs text-slate-500">Fast paths for common administrative tasks</p>
 
@@ -436,7 +436,7 @@ function StatCard({
   alert?: boolean;
 }) {
   return (
-    <Card className={`gap-0 overflow-hidden rounded-lg py-0 shadow-sm ${alert ? "ring-amber-300" : ""}`}><CardContent className="p-5">
+    <Card className={`gap-0 overflow-hidden rounded-lg py-0 shadow-sm ${alert ? "ring-amber-300" : ""}`}><div aria-hidden="true" className={`h-1.5 shrink-0 ${alert ? "bg-rose-400" : "bg-primary"}`} /><CardContent className="p-5">
       <div className="flex items-start justify-between">
         <div>
           <p className="text-sm font-medium text-slate-500">{title}</p>

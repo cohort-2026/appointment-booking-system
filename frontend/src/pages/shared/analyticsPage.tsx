@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { CalendarDays, CalendarX2, Clock3, DollarSign, UserX } from "lucide-react";
+import { Button } from "../../components/ui/button";
+import { Input } from "../../components/ui/input";
 import { apiDownload, apiFetch } from "../../services/api";
 
 type Kind = "business" | "provider";
@@ -81,58 +83,71 @@ export function AnalyticsPage({ kind, businessName, email }: { kind: Kind; busin
     ? `${kpis.noShows} of ${kpis.noShowRateDenominator} ${kpis.noShowRateDenominator === 1 ? "visit" : "visits"}${noShowTrend ? ` · ${noShowTrend}` : ""}`
     : "";
   const topDay = data?.byWeekday.reduce((best, row) => row.appointments > best.appointments ? row : best, { weekday: "", appointments: -1 });
-  return <main className="space-y-4 px-4 py-5 sm:px-6 lg:px-7">
+  return <div className="space-y-6">
     <header className="flex flex-wrap items-end justify-between gap-4">
-      <div><p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-sky-700">{kind === "business" ? "Business console" : "Provider console"}</p><h1 className="mt-0.5 text-2xl font-extrabold tracking-tight text-slate-950">Analytics</h1></div>
-      <div className="hidden min-w-0 items-center gap-2 sm:flex"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sky-100 text-xs font-extrabold text-sky-800">{initials(businessName) || "B"}</div><div className="min-w-0"><p className="max-w-56 truncate text-xs font-bold text-slate-800">{businessName || "Business"}</p><p className="max-w-56 truncate text-[10px] text-slate-500">{email}</p></div></div>
-    </header>
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div className="flex flex-wrap items-center gap-1.5">
-        {([{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "month", label: "This month" }] as const).map((item) => <button key={item.value} type="button" onClick={() => chooseRange(item.value)} aria-pressed={preset === item.value} className={`rounded-lg px-3 py-2 text-[10px] font-bold transition ${preset === item.value ? "bg-white text-slate-900 shadow-sm ring-1 ring-slate-200" : "text-slate-500 hover:bg-white"}`}>{item.label}</button>)}
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-widest text-sky-700">{kind === "business" ? "Business account" : "Provider account"}</p>
+        <h1 className="mt-2 font-heading text-3xl font-bold tracking-tight text-slate-950">Analytics</h1>
       </div>
-      <div className="flex flex-wrap items-center gap-1.5">
-        <label className={`flex h-9 items-center gap-1.5 rounded-lg border bg-white px-2 text-[9px] font-semibold ${preset === "custom" ? "border-sky-300 text-sky-800" : "border-slate-200 text-slate-600"}`}><CalendarDays className="h-3 w-3"/><input aria-label="Analytics start date (SAST)" type="date" value={from} max={to} onChange={(e) => changeFrom(e.target.value)} className="w-[102px] bg-transparent text-[9px] outline-none"/><span>–</span><input aria-label="Analytics end date (SAST)" type="date" value={to} min={from} onChange={(e) => changeTo(e.target.value)} className="w-[102px] bg-transparent text-[9px] outline-none"/><span className="text-[8px] uppercase tracking-wide">SAST</span></label>
-        <button type="button" onClick={() => void downloadCsv()} className="h-9 rounded-lg bg-slate-900 px-3 text-[10px] font-bold text-white hover:bg-slate-800">Export CSV</button>
+      <div className="hidden min-w-0 items-center gap-3 sm:flex">
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sky-100 text-sm font-bold text-sky-800">{initials(businessName) || "B"}</span>
+        <div className="min-w-0"><p className="max-w-56 truncate text-sm font-semibold text-slate-800">{businessName || "Business"}</p><p className="max-w-56 truncate text-xs text-slate-500">{email}</p></div>
+      </div>
+    </header>
+    <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Analytics date presets">
+        {([{ value: "7", label: "7 days" }, { value: "30", label: "30 days" }, { value: "month", label: "This month" }] as const).map((item) => <Button key={item.value} type="button" variant="outline" aria-pressed={preset === item.value} onClick={() => chooseRange(item.value)}
+          className={`h-10 px-4 text-sm ${preset === item.value ? "border-sky-200 bg-sky-50 text-sky-800 hover:bg-sky-100" : "text-slate-600"}`}>{item.label}</Button>)}
+      </div>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+        <div className="min-w-0 space-y-2" role="group" aria-label="Analytics date range">
+          <p className="text-xs font-medium text-slate-500">Date range · SAST</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Input aria-label="Analytics start date (SAST)" type="date" value={from} max={to} onChange={(e) => changeFrom(e.target.value)} className="h-10 min-w-0 text-base sm:w-44 sm:text-sm" />
+            <Input aria-label="Analytics end date (SAST)" type="date" value={to} min={from} onChange={(e) => changeTo(e.target.value)} className="h-10 min-w-0 text-base sm:w-44 sm:text-sm" />
+          </div>
+        </div>
+        <Button type="button" onClick={() => void downloadCsv()} className="h-10 px-4">Export CSV</Button>
       </div>
     </div>
-    {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
-    {loadingCurrent ? <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-xs text-slate-500">Loading analytics…</div> : loadError ? <div className="rounded-xl border border-red-200 bg-white p-6 text-sm"><p>Analytics could not be loaded for these dates.</p><button type="button" onClick={() => setRefreshKey(value => value + 1)} className="mt-3 font-semibold underline">Retry analytics</button></div> : !hasData ? <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center"><CalendarDays className="mx-auto h-7 w-7 text-slate-300"/><h2 className="mt-3 text-base font-bold text-slate-800">No analytics for this date range</h2><p className="mt-1 text-xs text-slate-500">Choose another range or return when appointments have been recorded.</p></div> : <>
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-start justify-between"><p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-slate-500">Completed appointment value</p><span className="grid h-7 w-7 place-items-center rounded-lg bg-sky-50 text-sky-700"><DollarSign className="h-3.5 w-3.5"/></span></div>
-          <div className="mt-1 flex items-center gap-2"><p className="text-2xl font-extrabold tracking-tight text-slate-950">{money(kpis!.revenue)}</p>{revenueChange !== null && <span title="Compared with the previous equal-length period" className={`rounded-full px-1.5 py-0.5 text-[8px] font-bold ${revenueChange >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{revenueChange > 0 ? "+" : ""}{revenueChange}%</span>}</div>
-          <p title={kpis!.unknownCompletedPrices > 0 ? `${kpis!.unknownCompletedPrices} appointments are missing a saved price.` : undefined} className="mt-1 text-[9px] text-slate-500">{kpis!.completedAppointments} completed {kpis!.completedAppointments === 1 ? "appointment" : "appointments"}</p>
+    {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+    {loadingCurrent ? <div className="rounded-xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">Loading analytics…</div> : loadError ? <div className="rounded-xl border border-red-200 bg-white p-6 text-sm"><p>Analytics could not be loaded for these dates.</p><button type="button" onClick={() => setRefreshKey(value => value + 1)} className="mt-3 font-semibold underline">Retry analytics</button></div> : !hasData ? <div className="rounded-xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center"><CalendarDays className="mx-auto h-7 w-7 text-slate-300"/><h2 className="mt-3 text-base font-bold text-slate-800">No analytics for this date range</h2><p className="mt-1 text-sm text-slate-500">Choose another range or return when appointments have been recorded.</p></div> : <>
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between"><p className="text-xs font-extrabold uppercase tracking-[0.12em] text-slate-500">Completed appointment value</p><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-700"><DollarSign className="size-4"/></span></div>
+          <div className="mt-3 flex flex-wrap items-center gap-2"><p className="text-3xl font-bold tracking-tight text-slate-950">{money(kpis!.revenue)}</p>{revenueChange !== null && <span title="Compared with the previous equal-length period" className={`rounded-full px-1.5 py-0.5 text-xs font-bold ${revenueChange >= 0 ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>{revenueChange > 0 ? "+" : ""}{revenueChange}%</span>}</div>
+          <p title={kpis!.unknownCompletedPrices > 0 ? `${kpis!.unknownCompletedPrices} appointments are missing a saved price.` : undefined} className="mt-1 text-xs text-slate-500">{kpis!.completedAppointments} completed {kpis!.completedAppointments === 1 ? "appointment" : "appointments"}</p>
         </article>
-        <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-start justify-between"><p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-slate-500">Utilisation</p><span className="grid h-7 w-7 place-items-center rounded-lg bg-sky-50 text-sky-700"><Clock3 className="h-3.5 w-3.5"/></span></div>
-          <p className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950">{kpis!.utilisation === null ? "N/A" : `${kpis!.utilisation}%`}</p>
-          <p title={kpis!.unknownSavedDurations > 0 ? `${kpis!.unknownSavedDurations} appointments are missing a saved duration.` : undefined} className="mt-1 text-[9px] text-slate-500">{kpis!.bookedMinutes} minutes booked</p>
+        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between"><p className="text-xs font-extrabold uppercase tracking-[0.12em] text-slate-500">Utilisation</p><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-700"><Clock3 className="size-4"/></span></div>
+          <p className="mt-1 text-3xl font-bold tracking-tight text-slate-950">{kpis!.utilisation === null ? "N/A" : `${kpis!.utilisation}%`}</p>
+          <p title={kpis!.unknownSavedDurations > 0 ? `${kpis!.unknownSavedDurations} appointments are missing a saved duration.` : undefined} className="mt-1 text-xs text-slate-500">{kpis!.bookedMinutes} minutes booked</p>
         </article>
-        <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-start justify-between"><p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-slate-500">No-show rate</p><span className="grid h-7 w-7 place-items-center rounded-lg bg-sky-50 text-sky-700"><UserX className="h-3.5 w-3.5"/></span></div>
-          <p className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950">{kpis!.noShowRate === null ? "N/A" : `${kpis!.noShowRate}%`}</p>
-          <p className="mt-1 text-[9px] text-slate-500">{noShowSummary}</p>
+        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between"><p className="text-xs font-extrabold uppercase tracking-[0.12em] text-slate-500">No-show rate</p><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-700"><UserX className="size-4"/></span></div>
+          <p className="mt-1 text-3xl font-bold tracking-tight text-slate-950">{kpis!.noShowRate === null ? "N/A" : `${kpis!.noShowRate}%`}</p>
+          <p className="mt-1 text-xs text-slate-500">{noShowSummary}</p>
         </article>
-        <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <div className="flex items-start justify-between"><p className="text-[9px] font-extrabold uppercase tracking-[0.12em] text-slate-500">Cancellations</p><span className="grid h-7 w-7 place-items-center rounded-lg bg-sky-50 text-sky-700"><CalendarX2 className="h-3.5 w-3.5"/></span></div>
-          <p title="Cancelled appointments scheduled in these dates divided by all appointments scheduled in these dates" className="mt-1 text-2xl font-extrabold tracking-tight text-slate-950">{kpis!.cancellationRate === null ? "N/A" : `${kpis!.cancellationRate.toFixed(1)}%`}</p>
-          <p className="mt-1 text-[9px] text-slate-500">{kpis!.cancelledAppointments} of {kpis!.totalAppointments} scheduled {kpis!.totalAppointments === 1 ? "appointment" : "appointments"}</p>
+        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="flex items-start justify-between"><p className="text-xs font-extrabold uppercase tracking-[0.12em] text-slate-500">Cancellations</p><span className="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-700"><CalendarX2 className="size-4"/></span></div>
+          <p title="Cancelled appointments scheduled in these dates divided by all appointments scheduled in these dates" className="mt-1 text-3xl font-bold tracking-tight text-slate-950">{kpis!.cancellationRate === null ? "N/A" : `${kpis!.cancellationRate.toFixed(1)}%`}</p>
+          <p className="mt-1 text-xs text-slate-500">{kpis!.cancelledAppointments} of {kpis!.totalAppointments} scheduled {kpis!.totalAppointments === 1 ? "appointment" : "appointments"}</p>
         </article>
       </section>
-        <section className="grid gap-3 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,1fr)]">
-          <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="flex items-start justify-between"><div><h2 className="text-xs font-extrabold text-slate-900">Busiest days</h2><p className="mt-1 text-[9px] text-slate-500">Appointments by weekday</p></div>{topDay && topDay.appointments > 0 && <span className="rounded-full bg-sky-50 px-2 py-1 text-[9px] font-bold text-sky-800">Peak: {topDay.weekday}</span>}</div>
-            <div className="mt-4 flex h-36 items-end justify-around gap-2 border-b border-slate-100 px-2">{data!.byWeekday.map((row) => <div key={row.weekday} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"><span className="text-[8px] font-semibold text-slate-500">{row.appointments}</span><div title={`${row.weekday}: ${row.appointments} non-cancelled appointments`} className={`w-6 shrink-0 rounded-t-md transition-all ${topDay?.weekday === row.weekday && row.appointments > 0 ? "bg-sky-500" : "bg-sky-200"}`} style={{ height: `${Math.max(row.appointments ? 8 : 2, row.appointments / maxDay * 100)}%` }}/><span className="mb-[-16px] mt-2 text-[8px] text-slate-500">{row.weekday.slice(0, 3)}</span></div>)}</div>
+        <section className="grid gap-6 lg:grid-cols-[minmax(0,1.25fr)_minmax(280px,1fr)]">
+          <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-3"><div><h2 className="font-heading text-base font-semibold text-slate-900">Busiest days</h2><p className="mt-1 text-xs text-slate-500">Appointments by weekday</p></div>{topDay && topDay.appointments > 0 && <span className="rounded-full bg-sky-50 px-2 py-1 text-xs font-bold text-sky-800">Peak: {topDay.weekday}</span>}</div>
+            <div className="mt-6 flex h-44 items-end justify-around gap-2 border-b border-slate-100 px-2">{data!.byWeekday.map((row) => <div key={row.weekday} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"><span className="text-xs font-semibold text-slate-500">{row.appointments}</span><div title={`${row.weekday}: ${row.appointments} non-cancelled appointments`} className={`w-5 shrink-0 sm:w-8 rounded-t-md transition-all ${topDay?.weekday === row.weekday && row.appointments > 0 ? "bg-sky-500" : "bg-sky-200"}`} style={{ height: `${Math.max(row.appointments ? 8 : 2, row.appointments / maxDay * 100)}%` }}/><span className="mb-[-16px] mt-2 text-xs text-slate-500">{row.weekday.slice(0, 3)}</span></div>)}</div>
           </article>
-          <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <h2 className="text-xs font-extrabold text-slate-900">{kind === "business" ? "Utilisation by staff" : "Your utilisation"}</h2>
-            <div className="mt-4 space-y-3">{data!.byStaff.map((staff) => <div key={staff.name} className="grid grid-cols-[25px_minmax(60px,0.7fr)_1fr_34px] items-center gap-2"><span className="grid h-6 w-6 place-items-center rounded-full bg-sky-50 text-[8px] font-extrabold text-sky-800">{initials(staff.name)}</span><span className="min-w-0 truncate text-[9px] font-semibold text-slate-700">{staff.name}</span><div className="h-1.5 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-sky-500" style={{ width: `${Math.min(100, staff.utilisation ?? 0)}%` }}/></div><span className="text-right text-[9px] font-bold text-slate-800">{staff.utilisation === null ? "N/A" : `${Number(staff.utilisation.toFixed(1))}%`}</span></div>)}{data!.byStaff.length === 0 && <p className="py-6 text-center text-[10px] text-slate-500">No scheduled provider availability in this range.</p>}</div>
+          <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h2 className="font-heading text-base font-semibold text-slate-900">{kind === "business" ? "Utilisation by staff" : "Your utilisation"}</h2>
+            <div className="mt-4 space-y-3">{data!.byStaff.map((staff) => <div key={staff.name} className="grid grid-cols-[32px_minmax(80px,1fr)_minmax(40px,1fr)_52px] items-center gap-3"><span className="grid size-8 place-items-center rounded-full bg-sky-50 text-xs font-extrabold text-sky-800">{initials(staff.name)}</span><span className="min-w-0 truncate text-sm font-semibold text-slate-700">{staff.name}</span><div className="h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full bg-sky-500" style={{ width: `${Math.min(100, staff.utilisation ?? 0)}%` }}/></div><span className="text-right text-sm font-bold text-slate-800">{staff.utilisation === null ? "N/A" : `${Number(staff.utilisation.toFixed(1))}%`}</span></div>)}{data!.byStaff.length === 0 && <p className="py-6 text-center text-sm text-slate-500">No scheduled provider availability in this range.</p>}</div>
           </article>
         </section>
-        <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <h2 className="text-xs font-extrabold text-slate-900">Top services by bookings</h2>
-          <div className="mt-3 space-y-2.5">{data!.topServices.map((service) => <div key={service.id} className="grid grid-cols-[minmax(90px,190px)_1fr_auto] items-center gap-3"><p className="truncate text-[9px] font-semibold text-slate-800">{service.name}</p><div className="h-1.5 overflow-hidden rounded-full bg-slate-100" title={`${service.bookings} non-cancelled bookings`}><div className="h-full rounded-full bg-sky-500" style={{ width: `${service.bookings / maxBookings * 100}%` }}/></div><strong className="min-w-[58px] text-right text-[9px] text-slate-800">{money(service.revenue)}</strong></div>)}{data!.topServices.length === 0 && <p className="py-5 text-center text-[10px] text-slate-500">No service bookings in this date range.</p>}</div>
+        <article className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+          <h2 className="font-heading text-base font-semibold text-slate-900">Top services by bookings</h2>
+          <div className="mt-3 space-y-2.5">{data!.topServices.map((service) => <div key={service.id} className="grid grid-cols-[minmax(0,1fr)_minmax(40px,1fr)_auto] items-center gap-3"><p className="truncate text-sm font-semibold text-slate-800">{service.name}</p><div className="h-2 overflow-hidden rounded-full bg-slate-100" title={`${service.bookings} non-cancelled bookings`}><div className="h-full rounded-full bg-sky-500" style={{ width: `${service.bookings / maxBookings * 100}%` }}/></div><strong className="min-w-[68px] text-right text-sm text-slate-800">{money(service.revenue)}</strong></div>)}{data!.topServices.length === 0 && <p className="py-5 text-center text-sm text-slate-500">No service bookings in this date range.</p>}</div>
         </article>
     </>}
-  </main>;
+  </div>;
 }

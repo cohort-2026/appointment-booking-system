@@ -13,6 +13,7 @@ export default function BusinessPackage() {
   return <div className="mx-auto max-w-3xl space-y-6">
     <div><p className="text-xs font-semibold uppercase tracking-widest text-sky-700">Business account</p><h1 className="mt-2 font-heading text-3xl font-bold tracking-tight">Subscription</h1><p className="mt-2 text-sm text-muted-foreground">Your plan and upgrade requests.</p></div>
     <Card className="gap-0 overflow-hidden rounded-xl py-0 shadow-sm">
+      <div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" />
       <CardHeader className="rounded-none border-b border-slate-100 bg-sky-50/50 p-6"><CardTitle>Your subscription</CardTitle></CardHeader>
       <CardContent className="p-6">
         {subscription ? <dl className="grid gap-4 sm:grid-cols-2">

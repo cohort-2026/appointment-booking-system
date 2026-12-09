@@ -161,7 +161,7 @@ export default function BusinessAppointments() {
             <>
               {/* Filter Bar */}
               <Card className="mb-6 gap-0 overflow-hidden rounded-lg py-0 shadow-sm">
-
+                <div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" />
                 <section className="flex flex-col gap-4 bg-sky-50/50 p-4 md:flex-row md:items-center md:justify-between">
                   {/* View Tabs */}
                   <div className="flex flex-wrap gap-1.5 rounded-lg bg-slate-100 p-1">
@@ -231,7 +231,7 @@ export default function BusinessAppointments() {
 
               {/* Appointments Table with Skeletons */}
               <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm">
-
+                <div aria-hidden="true" className="h-1.5 shrink-0 bg-primary" />
                 <div className="overflow-x-auto">
                   <table className="w-full min-w-[760px] border-collapse text-left text-sm">
                     <thead>
