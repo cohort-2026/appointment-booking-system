@@ -1,5 +1,5 @@
 import * as React from "react"
-import { BriefcaseBusiness, Calendar, CalendarPlus, CreditCard, Home, Settings, Users, Scissors, DollarSign, ShieldCheck, Clock, LogOut, MessageSquareQuote } from "lucide-react"
+import { BriefcaseBusiness, Calendar, CalendarPlus, CreditCard, Home, Settings, Users, Scissors, ChartColumn, ShieldCheck, Clock, LogOut, MessageSquareQuote } from "lucide-react"
 import { NavMain } from "./nav-main"
 import { TeamSwitcher } from "./team-switcher"
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarRail } from "@/components/ui/sidebar"
@@ -36,7 +36,7 @@ const getNavItems = (role: UserRole) => {
         { title: "Clients", url: "/dashboard/business/clients", icon: <Users /> },
         { title: "Reviews", url: "/dashboard/business/reviews", icon: <MessageSquareQuote /> },
         { title: "Services", url: "/dashboard/business/services", icon: <BriefcaseBusiness /> },
-        { title: "Analytics", url: "/dashboard/business/analytics", icon: <DollarSign /> },
+        { title: "Analytics", url: "/dashboard/business/analytics", icon: <ChartColumn /> },
         { title: "Subscription", url: "/dashboard/business/package", icon: <CreditCard /> },
         { title: "Settings", url: "/dashboard/business/profile", icon: <Settings /> },
       ]
@@ -46,7 +46,7 @@ const getNavItems = (role: UserRole) => {
         { title: "My Services", url: "/dashboard/provider/services", icon: <Scissors /> },
         { title: "Clients", url: "/dashboard/provider/clients", icon: <Users /> },
         { title: "Reviews", url: "/dashboard/provider/reviews", icon: <MessageSquareQuote /> },
-        { title: "Analytics", url: "/dashboard/provider/analytics", icon: <DollarSign /> },
+        { title: "Analytics", url: "/dashboard/provider/analytics", icon: <ChartColumn /> },
         { title: "My Availability", url: "/dashboard/provider/availability", icon: <Clock /> },
         { title: "My Profile", url: "/dashboard/provider/profile", icon: <Users /> },
         { title: "Subscription", url: "/dashboard/provider/subscription", icon: <CreditCard /> },
