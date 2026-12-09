@@ -1,3 +1,5 @@
+import type { AppointmentStatus } from "../generated/prisma/client.js";
+import { ownerReschedulePolicy } from "../services/appointment-lifecycle.service.js";
 import { readStaffHours, replaceStaffHours, ScheduleError } from "../services/schedule.service.js";
 import { isBookingWriteConflict } from "../services/booking.service.js";
 import { bookingDate, bookingWeekday, DAY_MS, parseBookingDate } from "../lib/time.js";
@@ -15,6 +17,7 @@ async function getCurrentStaff(userId: string) {
       id: true,
       businessId: true,
       title: true,
+      active: true,
       business: { select: { name: true, availability: true } },
       availability: { orderBy: [{ dayOfWeek: "asc" }, { startTime: "asc" }] },
       user: { select: { id: true, email: true, firstName: true, lastName: true, phone: true } },
@@ -35,18 +38,23 @@ function appointmentSummary(appointment: {
   id: string;
   scheduledStart: Date;
   scheduledEnd: Date | null;
-  status: string;
+  status: AppointmentStatus;
+  staffId: string | null;
+  rescheduleCount: number;
   customerNotes: string | null;
-  customer: { firstName: string; lastName: string | null; privateClientNotes?: Array<{ body: string }> };
+  customer: { firstName: string; lastName: string | null; privateClientNotes: Array<{ body: string }> };
   service: { name: string; durationMinutes: number };
 }) {
   return {
     id: appointment.id,
     startsAt: appointment.scheduledStart,
+    endsAt: new Date(+appointment.scheduledStart + bookedDurationMinutes(appointment) * 60_000),
+    staffId: appointment.staffId, rescheduleCount: appointment.rescheduleCount,
+    ...ownerReschedulePolicy(appointment),
     status: appointment.status,
     customerName: `${appointment.customer.firstName} ${appointment.customer.lastName ?? ""}`.trim(),
     customerNotes: appointment.customerNotes,
-    clientNotes: appointment.customer.privateClientNotes?.map((note) => note.body) ?? [],
+    clientNotes: appointment.customer.privateClientNotes.map(note => note.body),
     service: appointment.service.name,
     durationMinutes: bookedDurationMinutes(appointment),
   };
@@ -62,13 +70,14 @@ export const getStaffDashboard = async (req: AuthenticatedRequest, res: Response
     const startOfTomorrow = new Date(+startOfToday + DAY_MS);
     const startOfWeek = new Date(+startOfToday - ((bookingWeekday(now) + 6) % 7) * DAY_MS);
     const [todayAppointments, upcomingAppointments, completedAppointments, cancelledAppointments, appointments, todayList] = await Promise.all([
-      prisma.appointment.count({ where: { staffId: staff.id, status: { not: "CANCELLED" }, scheduledStart: { gte: startOfToday, lt: startOfTomorrow } } }),
-      prisma.appointment.count({ where: { staffId: staff.id, scheduledStart: { gte: now }, status: { in: ["CONFIRMED", "RESCHEDULED"] } } }),
-      prisma.appointment.count({ where: { staffId: staff.id, scheduledStart: { gte: startOfWeek }, status: "COMPLETED" } }),
-      prisma.appointment.count({ where: { staffId: staff.id, scheduledStart: { gte: startOfWeek }, status: "CANCELLED" } }),
+      prisma.appointment.count({ where: { staffId: staff.id, businessId: staff.businessId, status: { not: "CANCELLED" }, scheduledStart: { gte: startOfToday, lt: startOfTomorrow } } }),
+      prisma.appointment.count({ where: { staffId: staff.id, businessId: staff.businessId, scheduledStart: { gte: now }, status: { in: ["CONFIRMED", "RESCHEDULED"] } } }),
+      prisma.appointment.count({ where: { staffId: staff.id, businessId: staff.businessId, scheduledStart: { gte: startOfWeek }, status: "COMPLETED" } }),
+      prisma.appointment.count({ where: { staffId: staff.id, businessId: staff.businessId, scheduledStart: { gte: startOfWeek }, status: "CANCELLED" } }),
       prisma.appointment.findMany({
         where: {
           staffId: staff.id,
+          businessId: staff.businessId,
           scheduledStart: { gte: now },
           status: { in: ["CONFIRMED", "RESCHEDULED"] },
         },
@@ -77,7 +86,7 @@ export const getStaffDashboard = async (req: AuthenticatedRequest, res: Response
         include: staffAppointmentInclude(staff.businessId),
       }),
       // Preserve the previous response key with an actual today-only list.
-      prisma.appointment.findMany({ where: { staffId: staff.id, scheduledStart: { gte: startOfToday, lt: startOfTomorrow },
+      prisma.appointment.findMany({ where: { staffId: staff.id, businessId: staff.businessId, scheduledStart: { gte: startOfToday, lt: startOfTomorrow },
         status: { in: ["CONFIRMED", "RESCHEDULED"] } }, orderBy: { scheduledStart: "asc" },
         include: staffAppointmentInclude(staff.businessId) }),
     ]);
@@ -92,8 +101,10 @@ export const getStaffDashboard = async (req: AuthenticatedRequest, res: Response
         lastName: staff.user.lastName,
       },
       stats: { todayAppointments, upcomingAppointments, completedAppointments, cancelledAppointments },
-      appointments: appointments.map(appointmentSummary),
-      todayAppointments: todayList.map(appointmentSummary),
+      appointments: appointments.map(appointment => ({ ...appointmentSummary(appointment),
+        ...(!staff.active ? { canReschedule: false, rescheduleBlockReason: "Your staff account is inactive." } : {}) })),
+      todayAppointments: todayList.map(appointment => ({ ...appointmentSummary(appointment),
+        ...(!staff.active ? { canReschedule: false, rescheduleBlockReason: "Your staff account is inactive." } : {}) })),
     });
   } catch (error) {
     console.error("Staff dashboard fetch error:", error);
@@ -105,18 +116,19 @@ export const getStaffAppointments = async (req: AuthenticatedRequest, res: Respo
   try {
     const staff = await prisma.businessStaff.findUnique({
       where: { userId: req.user!.userId },
-      select: { id: true, businessId: true },
+      select: { id: true, businessId: true, active: true },
     });
     if (!staff) return res.status(404).json({ success: false, message: "Staff profile not found" });
 
     const appointments = await prisma.appointment.findMany({
-      where: { staffId: staff.id },
+      where: { staffId: staff.id, businessId: staff.businessId },
       orderBy: { scheduledStart: "desc" },
       take: 300,
       include: staffAppointmentInclude(staff.businessId),
     });
 
-    return res.status(200).json({ success: true, appointments: appointments.map(appointmentSummary) });
+    return res.status(200).json({ success: true, appointments: appointments.map(appointment => ({ ...appointmentSummary(appointment),
+      ...(!staff.active ? { canReschedule: false, rescheduleBlockReason: "Your staff account is inactive." } : {}) })) });
   } catch (error) {
     console.error("Staff appointments fetch error:", error);
     return res.status(500).json({ success: false, message: "Unable to load your appointments" });

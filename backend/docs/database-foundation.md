@@ -50,12 +50,11 @@ shifts. The existing validator already checks non-overlapping intervals. Existin
 business GET/PUT handlers still collapse/restrict rows: extend those handlers and
 the editor before claiming split-shift UI support. Do not add parallel hours APIs.
 
-IMPORTANT: current booking/invitation/hours writers are unchanged. They do NOT yet
-honour TimeOff, staff active or the explicit inheritance flag. Do not manually add
-leave or deactivate staff expecting availability to be blocked. Member 1 integrates
-these into existing availability, booking AND rescheduling with coordinated
-transactions. Generate fixed starts from working intervals and then reject leave
-conflicts; do not shift anchors by turning leave into new weekly opening times.
+Booking and replacement availability use the shared effective-schedule reader for
+time off, active staff and explicit inheritance. Generate fixed starts from weekly
+working intervals and then reject leave conflicts; do not shift anchors by turning
+leave into new weekly opening times. Provider schedule locks and Serializable
+booking/move transactions protect the final write.
 
 oldStaffId/newStaffId are nullable audit strings, not new staff relationships.
 Future move code writes them with old/new schedule values in the same transaction.
@@ -64,16 +63,37 @@ Future move code writes them with old/new schedule values in the same transactio
 
 UpgradeRequest has exactly one provider scope, different from/to packages and at
 most one OPEN request per provider. Partial unique indexes enforce the last rule.
-An admin decision must validate current subscription/target type and update the
-subscription atomically. These rules are not supplied by a table. Approval is not
-proof of payment. Keep the existing paid-upgrade protection until replacing it
-with the agreed workflow. Capacity counting and eligibility are agreed with Member 1.
+An admin decision validates the current subscription and target type, then records
+the request decision. Approval does not activate a subscription or prove payment;
+the agreed activation step remains separate. Booking capacity reads the latest
+subscription and requires ACTIVE, GRACE_PERIOD or PAST_DUE status. A null recorded
+limit inherits the package limit; only a resolved null limit is unlimited. A missing,
+CANCELLED or EXPIRED subscription returns 503 instead of granting unlimited capacity;
+an older active row cannot override a newer cancelled or expired row. Sole-provider capacity is
+shared across the provider; business capacity is per assigned staff member. Every
+non-cancelled appointment on the SAST calendar day counts, including completed and
+no-show appointments. Availability returns no slots with reason FULLY_BOOKED when
+the relevant diary has reached that limit. Customer and owner moves use the same
+check inside their transaction, excluding the appointment being moved and counting
+the destination staff diary. New multi-appointment transactions also validate the
+whole batch. Customer daily booking limits remain a separate active-only rule.
 
-The migration backfills slugs for existing providers. New registration code is
-unchanged and can leave slug null. Add allocation/unique-conflict handling in the
-existing registration/setup path later. Slugs are unique per provider table; the
-public URL needs explicit kind or distinct namespaces. Slug edit restrictions and
-onboarding timestamps require domain logic. A slug does not prove readiness.
+The migration backfills existing slugs; setup readiness allocates a normalized,
+collision-checked initial slug for new profiles without consuming the one allowed
+user edit. Public links include the provider kind and continue to accept legacy IDs.
+Readiness is derived from profile details, email verification, services/staff, and
+recurring service fit. It uses the existing fixed-start generator and business/staff
+intersection rules, including explicit inheritance, active verified assignments,
+service duration and minimum recovery. It is a configuration checklist: bookings,
+temporary leave and subscription status remain live availability checks. A public
+link does not itself bypass the existing visibility rules. Public reviews resolve
+slugs to the provider's canonical ID before selecting appointments.
+
+GET /api/providers/packages?providerType=BUSINESS or SOLE_PROVIDER exposes the same
+safe Package projection used by the business catalogue. The Pricing page reads it
+instead of maintaining separate prices and limits. Existing owner endpoints remain
+protected; the sole-provider catalogue keeps its array response and includes the
+package IDs needed for upgrade requests. New accounts still start on Basic.
 
 ## Member 4: database handoff
 
@@ -82,8 +102,12 @@ all users, add a second customer store, or expose notes through customer APIs.
 ClientNote stores one businessId/soleProviderId, customerId, authorUserId, body
 (max 1000) and createdAt. Body must be nonempty. Derive provider and author from
 the session, validate the customer's provider relationship, and select safe fields.
-Foreign keys do not enforce that relationship or user roles. Agree staff visibility
-and deletion policy explicitly; ADMIN is not blanket private-note access.
+Foreign keys do not enforce that relationship or user roles. Owners manage private
+client notes within their own business or sole-provider workspace. Staff can read
+business-scoped client notes only through appointments assigned to them in that
+business; staff appointment queries filter by both staffId and businessId. Customer
+booking notes remain a separate field. Customer responses never include internal
+client notes, and ADMIN is not blanket private-note access.
 
 Reuse bookedDurationMinutes/bookedPrice for documented legacy snapshot fallbacks.
 Use saved values for historical reports; unknown price remains unknown. Recorded
@@ -92,21 +116,35 @@ response shape with a domain-specific array such as clients or notes. Parse quer
 values strictly. Reports/CSV share scope, filters and metric definitions. Use time.ts
 for SAST boundaries. Utilisation consumes Member 1's effective schedule/time-off
 reader; it does not create a second slot engine. Historical weekly schedule
-versions are not stored, so label that reporting limitation.
+versions are not stored. Record this limitation in the reporting documentation;
+keep interface help concise and relevant to the current action.
 
 ## Reviews and notifications
 
 Review belongs to Appointment; a unique appointmentId rejects duplicates. Rating
 must be 1..5. Comment/reply/moderation text is capped at 500. The database does NOT
 check completed status, customer ownership, edit deadlines, reply rights or hiding
-permissions. Domain services enforce them. Public outputs omit private IDs/contact
-and hidden reviews. Do not assign secure-token/worker implementation implicitly
-to the frontend developer.
+permissions. Domain services enforce them. Public review feeds exclude contact
+details and hidden reviews. Customers can edit their completed-visit review for
+30 days, owners can update replies, and admins can hide/restore with scoped APIs.
 
-reviewRequestDueAt/reviewRequestSentAt and REVIEW_REQUEST reserve storage for
-future agreed work. No token issuance, automatic invitation or durable worker is
-implemented. Existing notification/reminder code and limitations are unchanged.
-OutboxMessage is not a booking group or checkout-idempotency store.
+Completion writes history and a REVIEW_REQUEST outbox row in the same transaction,
+due 24 hours after the completion action. The daily/manual job claims due records,
+rechecks eligibility, issues a purpose-bound seven-day signed review link, and
+records success or a retry delay. The next job run determines actual send time.
+Normal concurrent workers are claim protected; provider acceptance followed by a
+lost response can still lead to another send attempt. This is not an exactly-once
+external delivery guarantee. OutboxMessage is not a booking group or checkout store.
+
+Review forms preserve drafts after recoverable submission failures; duplicate
+submission conflicts have an already-reviewed state. Admin lists consume their
+existing pagination metadata. Upgrade transaction conflicts return 409 so clients
+can refresh the current request. These changes do not activate subscriptions.
+
+Keep operational caveats and implementation detail in documentation. Product
+screens should use short loading/error states and contextual status messages;
+retain the booking terms and required action fields rather than adding repeated
+implementation disclaimers.
 
 ## Constraints, indexes and migration discipline
 

@@ -64,10 +64,12 @@ export async function getReplacementOptions(owner: Owner, date: string) {
   const appointment = await findCustomerAppointment(owner);
   const now = new Date();
   requireCustomerChange(appointment, "reschedule", now);
-  const { timeZone, slots, service } = await replacementAvailability(prisma, appointment, date, now);
+  const availability = await replacementAvailability(prisma, appointment, date, now);
+  const { timeZone, slots, service } = availability;
   const current = appointment.scheduledStart.toISOString();
-  return { timeZone, ...await restrictCustomerReplacementSlots(prisma, appointment.customerId, date,
-    slots.filter(slot => slot.startsAt !== current), service.durationMinutes, appointment.id) };
+  const constrained = await restrictCustomerReplacementSlots(prisma, appointment.customerId, date,
+    slots.filter(slot => slot.startsAt !== current), service.durationMinutes, appointment.id);
+  return { timeZone, ...constrained, unavailableReason: availability.unavailableReason ?? constrained.unavailableReason };
 }
 
 type Change = { action: "cancel"; reason: string | null } | { action: "reschedule"; startsAt: Date };
@@ -89,7 +91,9 @@ export async function changeCustomerAppointment(owner: Owner, change: Change) {
       if (+change.startsAt === +appointment.scheduledStart) {
         throw new BookingError("Choose a different time to reschedule.", 422);
       }
-      const { slots, service } = await replacementAvailability(tx, appointment, bookingDate(change.startsAt), now);
+      const availability = await replacementAvailability(tx, appointment, bookingDate(change.startsAt), now);
+      if (availability.unavailableReason) throw new BookingError(availability.unavailableReason, 409);
+      const { slots, service } = availability;
       const slot = slots.find(option => option.startsAt === change.startsAt.toISOString());
       if (slot?.status !== "AVAILABLE") {
         throw new BookingError("That time is no longer available. Choose another slot.", 409);

@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { ApiError, apiFetch } from "../../services/api";
 import type { BookingSlot } from "../../services/bookings";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog";
+import AppointmentHistoryDrawer from "../booking/AppointmentHistoryDrawer";
+import { Button } from "../ui/button";
 
 export type DialogAppointment = {
   id: string;
@@ -12,6 +15,10 @@ export type DialogAppointment = {
   customerName: string;
   serviceName: string;
   rescheduleCount: number;
+  canReschedule?: boolean;
+  rescheduleBlockReason?: string | null;
+  customerNotes?: string | null;
+  clientNotes?: string[];
 };
 
 type StaffOption = { id: string; name: string };
@@ -60,11 +67,13 @@ const messageFrom = (err: unknown): string =>
 
 export default function AppointmentDialog({
   appointment,
+  role = "business",
   staffName,
   onClose,
   onChanged,
 }: {
   appointment: DialogAppointment;
+  role?: "business" | "staff";
   staffName: string;
   onClose: () => void;
   onChanged: () => void;
@@ -83,15 +92,8 @@ export default function AppointmentDialog({
   const [stale, setStale] = useState(false);
 
   const timeZone = options?.timeZone ?? TZ;
-  const movable = MOVABLE_STATUSES.includes(appointment.status);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !saving) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose, saving]);
+  const movable = appointment.canReschedule !== false && MOVABLE_STATUSES.includes(appointment.status)
+    && +new Date(appointment.startsAt) > Date.now();
 
   useEffect(() => {
     if (step !== "pick") return;
@@ -102,9 +104,9 @@ export default function AppointmentDialog({
       setOptions(null);
       setSlot(null);
       try {
-        const query = `date=${encodeURIComponent(date)}${staffId ? `&staffId=${encodeURIComponent(staffId)}` : ""}`;
+        const query = `date=${encodeURIComponent(date)}${role === "business" && staffId ? `&staffId=${encodeURIComponent(staffId)}` : ""}`;
         const res = await apiFetch<OptionsResponse>(
-          `/business/appointments/${appointment.id}/reschedule-options?${query}`
+          `/${role}/appointments/${encodeURIComponent(appointment.id)}/reschedule-options?${query}`
         );
         if (!cancelled) setOptions(res);
       } catch (err) {
@@ -117,7 +119,7 @@ export default function AppointmentDialog({
     return () => {
       cancelled = true;
     };
-  }, [step, date, staffId, reloadKey, appointment.id]);
+  }, [step, date, staffId, reloadKey, appointment.id, role]);
 
   const staffOptions = (options?.staff ?? []).map(normalizeStaffOption).filter((s) => s.id);
   const slots = options?.slots ?? [];
@@ -131,14 +133,14 @@ export default function AppointmentDialog({
     setMoveError(null);
     try {
       const res = await apiFetch<{ success: boolean; changed: boolean }>(
-        `/business/appointments/${appointment.id}/reschedule`,
+        `/${role}/appointments/${encodeURIComponent(appointment.id)}/reschedule`,
         {
           method: "PATCH",
           body: JSON.stringify({
             startsAt: slot,
             expectedRescheduleCount: appointment.rescheduleCount,
             notifyCustomer: notify,
-            ...(effectiveStaffId ? { staffId: effectiveStaffId } : {}),
+            ...(role === "business" && effectiveStaffId ? { staffId: effectiveStaffId } : {}),
           }),
         }
       );
@@ -155,28 +157,21 @@ export default function AppointmentDialog({
 
   const buttonBase = "rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50";
   const secondary = `${buttonBase} border border-slate-200 text-slate-700 hover:bg-slate-50`;
-  const primary = `${buttonBase} bg-slate-900 text-white hover:bg-slate-800`;
+  const primary = `${buttonBase} bg-linear-to-b from-(--primary-gradient-from) to-(--primary-gradient-to) text-primary-foreground hover:brightness-95`;
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={() => !saving && onClose()}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="appointment-dialog-title"
-        className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-6 shadow-xl"
-        onClick={(e) => e.stopPropagation()}
-      >
+    <Dialog open onOpenChange={open => { if (!open && !saving) onClose(); }}>
+      <DialogContent showCloseButton={false} className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
+        onEscapeKeyDown={event => { if (saving) event.preventDefault(); }}
+        onInteractOutside={event => { if (saving) event.preventDefault(); }}>
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <h3 id="appointment-dialog-title" className="text-lg font-bold text-slate-900">
+            <DialogTitle className="text-lg font-bold text-slate-900">
               {step === "details" ? "Appointment" : step === "pick" ? "Choose a new time" : "Confirm move"}
-            </h3>
-            <p className="text-xs text-slate-500">
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
               {appointment.customerName} • {appointment.serviceName}
-            </p>
+            </DialogDescription>
           </div>
           <button
             type="button"
@@ -209,12 +204,27 @@ export default function AppointmentDialog({
                 </dd>
               </div>
             </dl>
+            {appointment.customerNotes && <div className="mt-4 rounded-lg bg-amber-50 p-3 text-sm">
+              <p className="font-medium text-amber-900">Booking note</p>
+              <p className="mt-1 whitespace-pre-wrap text-amber-950">{appointment.customerNotes}</p>
+            </div>}
+            {!!appointment.clientNotes?.length && <div className="mt-3 rounded-lg bg-slate-50 p-3 text-sm">
+              <p className="font-medium">Internal client notes</p>
+              {appointment.clientNotes.map((note, index) => <p key={index} className="mt-1 whitespace-pre-wrap text-muted-foreground">{note}</p>)}
+            </div>}
             {!movable && (
               <p className="mt-4 text-xs text-slate-500">
-                Only confirmed or rescheduled appointments can be moved.
+                {appointment.rescheduleBlockReason ?? "Only future confirmed or rescheduled appointments can be moved."}
               </p>
             )}
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
+              <AppointmentHistoryDrawer role={role} id={appointment.id} startsAt={appointment.startsAt}
+                title={`${appointment.serviceName} · ${appointment.customerName}`}
+                customerNotes={appointment.customerNotes}
+                details={{ customerName: appointment.customerName, service: appointment.serviceName, status: appointment.status,
+                  durationMinutes: Math.round((+new Date(appointment.endsAt) - +new Date(appointment.startsAt)) / 60_000) }}
+                trigger={<Button variant="outline">History and actions</Button>}
+                onSaved={() => { onChanged(); onClose(); }} />
               <button type="button" onClick={onClose} className={secondary}>
                 Close
               </button>
@@ -239,22 +249,22 @@ export default function AppointmentDialog({
                   className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
                 />
               </label>
-              <label className="text-xs font-semibold text-slate-700">
-                Stylist
+              {role === "business" ? <label className="text-xs font-semibold text-slate-700">
+                Staff member
                 <select
                   value={effectiveStaffId ?? ""}
                   onChange={(e) => setStaffId(e.target.value)}
                   disabled={staffOptions.length === 0}
                   className="mt-1 w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-800 outline-none focus:border-[#0EA5E9]"
                 >
-                  {staffOptions.length === 0 && <option value="">{staffName || "Current stylist"}</option>}
+                  {staffOptions.length === 0 && <option value="">{staffName || "Current staff member"}</option>}
                   {staffOptions.map((s) => (
                     <option key={s.id} value={s.id}>
                       {s.name}
                     </option>
                   ))}
                 </select>
-              </label>
+              </label> : null}
             </div>
 
             <div className="mt-4 min-h-24">
@@ -273,7 +283,7 @@ export default function AppointmentDialog({
                 </div>
               ) : slots.length === 0 ? (
                 <p className="text-sm text-slate-500">
-                  {options?.unavailableReason ?? "No free times on this day. Try another date or stylist."}
+                  {options?.unavailableReason ?? "No free times on this day. Try another date."}
                 </p>
               ) : (
                 <div className="space-y-3">
@@ -303,7 +313,7 @@ export default function AppointmentDialog({
               )}
             </div>
 
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => setStep("details")} className={secondary}>
                 Back
               </button>
@@ -361,7 +371,7 @@ export default function AppointmentDialog({
               </div>
             )}
 
-            <div className="mt-6 flex justify-end gap-2">
+            <div className="mt-6 flex flex-wrap justify-end gap-2">
               <button type="button" onClick={() => setStep("pick")} disabled={saving} className={secondary}>
                 Back
               </button>
@@ -371,7 +381,7 @@ export default function AppointmentDialog({
             </div>
           </div>
         )}
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

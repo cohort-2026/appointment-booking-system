@@ -5,12 +5,17 @@ export type StaffAppointmentStatus = "CONFIRMED" | "RESCHEDULED" | "COMPLETED" |
 export type StaffAppointment = {
   id: string;
   startsAt: string;
+  endsAt: string;
+  staffId: string | null;
+  rescheduleCount: number;
+  canReschedule: boolean;
+  rescheduleBlockReason: string | null;
   status: StaffAppointmentStatus;
   customerName: string;
   customerNotes: string | null;
+  clientNotes: string[];
   service: string;
   durationMinutes: number;
-  clientNotes: string[];
 };
 
 export type StaffAvailabilityRule = {
@@ -59,19 +64,21 @@ export function updateStaffAppointmentStatus(id: string, status: "COMPLETED" | "
   });
 }
 
+export type StaffHoursResponse = {
+  success: boolean;
+  schedule: StaffAvailabilityRule[];
+  businessSchedule: StaffAvailabilityRule[];
+  inheritsBusinessSchedule: boolean;
+};
+
 export function fetchStaffAvailability() {
-  return apiFetch<{
-    success: boolean;
-    schedule: StaffAvailabilityRule[];
-    businessSchedule: StaffAvailabilityRule[];
-    inheritsBusinessSchedule: boolean;
-  }>("/staff/availability");
+  return apiFetch<StaffHoursResponse>("/staff/availability");
 }
 
-export function saveStaffAvailability(availability: StaffAvailabilityRule[]) {
-  return apiFetch<{ success: boolean; schedule: StaffAvailabilityRule[] }>("/staff/availability", {
+export function saveStaffAvailability(availability: StaffAvailabilityRule[], inheritsBusinessSchedule = availability.length === 0) {
+  return apiFetch<StaffHoursResponse>("/staff/availability", {
     method: "PUT",
-    body: JSON.stringify({ availability }),
+    body: JSON.stringify({ availability, inheritsBusinessSchedule }),
   });
 }
 
@@ -84,4 +91,20 @@ export function updateStaffProfile(payload: Pick<StaffProfile, "firstName" | "la
     method: "PATCH",
     body: JSON.stringify(payload),
   });
+}
+
+export type StaffTimeOffEntry = { id: string; startsAt: string; endsAt: string; reason: string | null };
+
+export function fetchStaffTimeOff(from: string, to: string) {
+  return apiFetch<{ success: boolean; timeZone: string; timeOff: StaffTimeOffEntry[] }>(
+    `/staff/time-off?${new URLSearchParams({ from, to })}`,
+  );
+}
+
+export function createStaffTimeOff(payload: { startsAt: string; endsAt: string; reason: string }) {
+  return apiFetch<{ success: boolean; timeOff: StaffTimeOffEntry }>("/staff/time-off", { method: "POST", body: JSON.stringify(payload) });
+}
+
+export function deleteStaffTimeOff(id: string) {
+  return apiFetch<{ success: boolean }>(`/staff/time-off/${encodeURIComponent(id)}`, { method: "DELETE" });
 }

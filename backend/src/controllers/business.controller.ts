@@ -746,6 +746,7 @@ export const getBusinessDashboard = async (req: AuthenticatedRequest, res: Respo
 };
 
 
+
 export const getBusinessStaffAvailability = async (req: AuthenticatedRequest, res: Response) => {
   const staffId = req.params.staffId;
   if (typeof staffId !== "string" || !staffId) return res.status(400).json({ success: false, message: "A staff ID is required" });

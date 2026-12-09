@@ -1,5 +1,5 @@
 import * as React from "react"
-import { Calendar, CalendarPlus, CreditCard, Home, Settings, Users, Scissors, DollarSign, ShieldCheck, Clock, LogOut } from "lucide-react"
+import { BriefcaseBusiness, Calendar, CalendarPlus, CreditCard, Home, Settings, Users, Scissors, ChartColumn, ShieldCheck, Clock, LogOut, MessageSquareQuote } from "lucide-react"
 import { NavMain } from "./nav-main"
 import { TeamSwitcher } from "./team-switcher"
 import { Sidebar, SidebarContent, SidebarFooter, SidebarHeader, SidebarRail } from "@/components/ui/sidebar"
@@ -23,9 +23,9 @@ const getNavItems = (role: UserRole) => {
       ]
     case "staff":
       return [
-        { title: "My Day", url: "/dashboard/staff", icon: <Calendar /> },
-        { title: "Appointments", url: "/dashboard/staff/appointments", icon: <Calendar /> },
-        { title: "My Schedule", url: "/dashboard/staff/availability", icon: <Clock /> },
+        { title: "Overview", url: "/dashboard/staff", icon: <Calendar /> },
+        { title: "My diary", url: "/dashboard/staff/appointments?view=calendar", icon: <Calendar /> },
+        { title: "Working hours", url: "/dashboard/staff/availability", icon: <Clock /> },
         { title: "My Profile", url: "/dashboard/staff/profile", icon: <Users /> },
       ]
     case "owner":
@@ -34,8 +34,9 @@ const getNavItems = (role: UserRole) => {
         { title: "Appointments", url: "/dashboard/business/appointments", icon: <Calendar /> },
         { title: "Team", url: "/dashboard/business/staff", icon: <Users /> },
         { title: "Clients", url: "/dashboard/business/clients", icon: <Users /> },
-        { title: "Services", url: "/dashboard/business/services", icon: <Scissors /> },
-        { title: "Analytics", url: "/dashboard/business/analytics", icon: <DollarSign /> },
+        { title: "Reviews", url: "/dashboard/business/reviews", icon: <MessageSquareQuote /> },
+        { title: "Services", url: "/dashboard/business/services", icon: <BriefcaseBusiness /> },
+        { title: "Analytics", url: "/dashboard/business/analytics", icon: <ChartColumn /> },
         { title: "Subscription", url: "/dashboard/business/package", icon: <CreditCard /> },
         { title: "Settings", url: "/dashboard/business/profile", icon: <Settings /> },
       ]
@@ -44,7 +45,8 @@ const getNavItems = (role: UserRole) => {
         ...common,
         { title: "My Services", url: "/dashboard/provider/services", icon: <Scissors /> },
         { title: "Clients", url: "/dashboard/provider/clients", icon: <Users /> },
-        { title: "Analytics", url: "/dashboard/provider/analytics", icon: <DollarSign /> },
+        { title: "Reviews", url: "/dashboard/provider/reviews", icon: <MessageSquareQuote /> },
+        { title: "Analytics", url: "/dashboard/provider/analytics", icon: <ChartColumn /> },
         { title: "My Availability", url: "/dashboard/provider/availability", icon: <Clock /> },
         { title: "My Profile", url: "/dashboard/provider/profile", icon: <Users /> },
         { title: "Subscription", url: "/dashboard/provider/subscription", icon: <CreditCard /> },
@@ -52,6 +54,8 @@ const getNavItems = (role: UserRole) => {
     case "admin":
       return [
         { title: "Platform Overview", url: "/dashboard/admin", icon: <ShieldCheck /> },
+        { title: "Upgrade Requests", url: "/dashboard/admin/upgrade-requests", icon: <CreditCard /> },
+        { title: "Review Moderation", url: "/dashboard/admin/reviews", icon: <MessageSquareQuote /> },
         { title: "My Profile", url: "/dashboard/admin/profile", icon: <Settings /> },
       ]
   }
@@ -69,7 +73,7 @@ export function AppSidebar({ role, ...props }: React.ComponentProps<typeof Sideb
   const { logout } = useAuth();
   const teams = [{
     name: role === "admin" ? "ITThynkAppoint" : role === "provider" ? "Provider Console" : role === "staff" ? "Staff Workspace" : role === "owner" ? "Business Console" : "Customer Account",
-    logo: role === "admin" ? <ShieldCheck /> : role === "customer" ? <Users /> : <Scissors />,
+    logo: role === "admin" ? <ShieldCheck /> : role === "customer" || role === "staff" ? <Users /> : role === "owner" ? <BriefcaseBusiness /> : <Scissors />,
     plan: role === "admin" ? "Platform" : role === "owner" ? "Business" : "Workspace",
   }]
 

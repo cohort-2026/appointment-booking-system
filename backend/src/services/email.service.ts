@@ -215,6 +215,20 @@ export async function sendAppointmentReminderEmail(input: {
   );
 }
 
+export async function sendReviewRequestEmail(input: {
+  to: string;
+  firstName: string;
+  serviceName: string;
+  providerName: string;
+  reviewUrl: string;
+}): Promise<void> {
+  const subject = `How was your ${input.serviceName} appointment?`;
+  const sentence = `Your appointment with ${input.providerName} is complete. Share feedback to help other customers.`;
+  await sendEmail(input.to, subject,
+    `Hi ${input.firstName}, ${sentence}\nLeave a review: ${input.reviewUrl}`,
+    `<p>Hi ${escapeHtml(input.firstName)},</p><p>${escapeHtml(sentence)}</p><p><a href="${escapeHtml(input.reviewUrl)}">Leave a review</a></p>`);
+}
+
 export type AppointmentScheduleAlertInput = {
   to: string;
   audience: "owner" | "staff";

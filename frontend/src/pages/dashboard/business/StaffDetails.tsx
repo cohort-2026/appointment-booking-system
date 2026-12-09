@@ -447,8 +447,8 @@ export default function StaffDetails() {
   const zone = timeZone ?? "UTC";
 
   return (
-    <div className="min-h-screen bg-[#F4F7FB] p-4 sm:p-6 lg:p-10 text-slate-900">
-      <div className="mx-auto max-w-5xl">
+    <div className="text-foreground">
+      <div className="mx-auto max-w-7xl">
         {/* Breadcrumb Navigation */}
         <div className="mb-6 flex items-center gap-2 text-sm text-slate-500">
           <Link to="/dashboard/business" className="hover:text-slate-800">Dashboard</Link>
@@ -459,9 +459,9 @@ export default function StaffDetails() {
         </div>
 
         {/* Staff Header Card */}
-        <div className="mb-8 flex flex-col justify-between gap-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center">
+        <div className="mb-8 flex flex-col justify-between gap-6 rounded-xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center">
           <div className="flex items-center gap-4">
-            <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-[#0EA5E9] to-[#38BDF8] text-2xl font-bold text-white shadow-sm">
+            <div className="flex h-16 w-16 items-center justify-center rounded-xl bg-gradient-to-br from-[#0EA5E9] to-[#38BDF8] text-2xl font-bold text-white shadow-sm">
               {staff.name
                 .split(" ")
                 .map((n) => n[0])
@@ -470,7 +470,7 @@ export default function StaffDetails() {
             </div>
             <div>
               <div className="flex items-center gap-3">
-                <h1 className="text-2xl font-bold text-slate-900">{staff.name}</h1>
+                <h1 className="font-heading text-3xl font-bold tracking-tight">{staff.name}</h1>
                 <span
                   className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                     staff.active ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-700"
@@ -497,7 +497,7 @@ export default function StaffDetails() {
         </div>
 
         {/* Role and status */}
-        <div className="mb-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mb-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-bold text-slate-900">Role and Status</h2>
           <div className="mt-4 grid gap-6 md:grid-cols-2">
             <div>
@@ -517,7 +517,7 @@ export default function StaffDetails() {
                   type="button"
                   onClick={handleSaveTitle}
                   disabled={savingProfile || titleDraft.trim() === staff.titleRaw}
-                  className="rounded-xl bg-slate-900 px-4 py-1.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:opacity-50"
+                  className="rounded-xl bg-linear-to-b from-(--primary-gradient-from) to-(--primary-gradient-to) px-4 py-1.5 text-sm font-semibold text-white transition hover:brightness-95 disabled:opacity-50"
                 >
                   Save
                 </button>
@@ -583,7 +583,7 @@ export default function StaffDetails() {
         {/* 2-Column Settings Layout */}
         <div className="grid gap-8 lg:grid-cols-2">
           {/* Section 1: Service Qualification */}
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
               <div className="flex items-start justify-between">
                 <div>
@@ -647,7 +647,7 @@ export default function StaffDetails() {
           </div>
 
           {/* Section 2: Weekly Working Hours (split shifts + inherit) */}
-          <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
             <div>
               <h2 className="text-lg font-bold text-slate-900">Weekly Schedule</h2>
               <p className="mt-1 text-xs text-slate-500">
@@ -746,7 +746,7 @@ export default function StaffDetails() {
             <button
               onClick={handleSaveSchedule}
               disabled={savingSchedule}
-              className="mt-6 w-full rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
+              className="mt-6 w-full rounded-xl bg-linear-to-b from-(--primary-gradient-from) to-(--primary-gradient-to) py-2.5 text-sm font-semibold text-white shadow-sm transition hover:brightness-95 disabled:opacity-50"
             >
               {savingSchedule ? "Saving..." : "Save Working Hours"}
             </button>
@@ -754,7 +754,7 @@ export default function StaffDetails() {
         </div>
 
         {/* Section 3: Time off */}
-        <div className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="mt-8 rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
           <h2 className="text-lg font-bold text-slate-900">Time Off</h2>
           <p className="mt-1 text-xs text-slate-500">
             Block dates when this staff member cannot be booked. Times are in the business time zone ({zone}).
@@ -794,7 +794,7 @@ export default function StaffDetails() {
                 type="button"
                 onClick={handleAddTimeOff}
                 disabled={addingTimeOff}
-                className="w-full rounded-xl bg-slate-900 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
+                className="w-full rounded-xl bg-linear-to-b from-(--primary-gradient-from) to-(--primary-gradient-to) py-2 text-sm font-semibold text-white shadow-sm transition hover:brightness-95 disabled:opacity-50"
               >
                 {addingTimeOff ? "Adding..." : "Add time off"}
               </button>

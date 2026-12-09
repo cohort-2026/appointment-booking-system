@@ -8,12 +8,21 @@ import { BOOKING_TIME_ZONE } from "../lib/time.js";
 import { intervalsOverlap } from "./availability.service.js";
 import { lockProviderSchedule, ScheduleError } from "./schedule.service.js";
 
-export type TimeOffTarget = { kind: "business" } | { kind: "sole" } | { kind: "staff"; staffId: string };
+export type TimeOffTarget = { kind: "business" } | { kind: "sole" } | { kind: "staff"; staffId: string } | { kind: "own-staff" };
 type Tx = Prisma.TransactionClient;
 const recordSelect = { id: true, startsAt: true, endsAt: true, reason: true, createdAt: true } as const;
 const txOptions = { isolationLevel: "Serializable", maxWait: 15_000, timeout: 20_000 } as const;
 
 async function ownedScope(db: Tx, userId: string, target: TimeOffTarget) {
+  if (target.kind === "own-staff") {
+    const staff = await db.businessStaff.findUnique({ where: { userId }, select: {
+      id: true, businessId: true, business: { select: { timeZone: true } },
+    } });
+    if (!staff) throw new ScheduleError("Staff profile not found", 404);
+    if (staff.business.timeZone !== BOOKING_TIME_ZONE) throw new ScheduleError("This provider's booking timezone is not supported yet", 422);
+    return { lock: { kind: "business" as const, id: staff.businessId },
+      where: { staffId: staff.id }, timeZone: staff.business.timeZone };
+  }
   if (target.kind === "sole") {
     const provider = await db.soleProvider.findUnique({ where: { userId }, select: { id: true, timeZone: true } });
     if (!provider) throw new ScheduleError("Sole provider profile not found", 404);

@@ -17,6 +17,8 @@ export type ProviderAvailabilityResponse = {
   staff: BookingStaffOption[];
   selectedStaffId: string | null;
   slots: BookingSlot[];
+  reason?: "FULLY_BOOKED";
+  unavailableReason?: string;
 };
 
 export function fetchProviderAvailability(input: {
@@ -110,7 +112,7 @@ export function fetchAppointment(id: string) {
 }
 
 export function fetchRescheduleOptions(id: string, date: string) {
-  return apiFetch<{ success: boolean; timeZone: string; slots: BookingSlot[] }>(
+  return apiFetch<{ success: boolean; timeZone: string; slots: BookingSlot[]; unavailableReason?: string | null }>(
     `/customer/appointments/${encodeURIComponent(id)}/reschedule-options?${new URLSearchParams({ date })}`,
   );
 }
@@ -132,6 +134,24 @@ export function createReview(input: { appointmentId: string; rating: number; com
   });
 }
 
+export function updateReview(id: string, input: { rating: number; comment?: string }) {
+  return apiFetch<{ success: boolean; review: { id: string; rating: number; comment: string | null; createdAt: string; updatedAt: string } }>(
+    `/reviews/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) },
+  );
+}
+
+export function fetchReviewRequest(token: string) {
+  return apiFetch<{ success: boolean; appointment: { id: string; service: string; provider: string; startsAt: string } }>(
+    `/reviews/request/${encodeURIComponent(token)}`,
+  );
+}
+
+export function submitReviewRequest(token: string, input: { rating: number; comment?: string }) {
+  return apiFetch<{ success: boolean; review: { id: string; rating: number; comment: string | null } }>(
+    `/reviews/request/${encodeURIComponent(token)}`, { method: "POST", body: JSON.stringify(input) },
+  );
+}
+
 export function fetchProviderReviews(providerId: string) {
   return apiFetch<{
     success: boolean;
@@ -139,6 +159,8 @@ export function fetchProviderReviews(providerId: string) {
       id: string;
       rating: number;
       comment: string | null;
+      ownerReply: string | null;
+      repliedAt: string | null;
       createdAt: string;
       customer: { firstName: string; lastName: string | null };
     }>;

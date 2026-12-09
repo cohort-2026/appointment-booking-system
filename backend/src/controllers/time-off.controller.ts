@@ -5,7 +5,7 @@ import { ScheduleError } from "../services/schedule.service.js";
 import { isBookingWriteConflict } from "../services/booking.service.js";
 import { createTimeOff, deleteTimeOff, listTimeOff, type TimeOffTarget } from "../services/time-off.service.js";
 
-function targetFor(kind: "business" | "staff" | "sole", req: AuthenticatedRequest): TimeOffTarget {
+function targetFor(kind: "business" | "staff" | "sole" | "own-staff", req: AuthenticatedRequest): TimeOffTarget {
   if (kind !== "staff") return { kind };
   const staffId = req.params.staffId;
   if (typeof staffId !== "string" || !staffId) throw new ScheduleError("A staff ID is required", 400);
@@ -23,7 +23,7 @@ function failure(error: unknown, res: Response) {
 }
 
 /** Route factories retain the existing role routers, with explicit portable Express types. */
-export function getTimeOff(kind: "business" | "staff" | "sole"): RequestHandler {
+export function getTimeOff(kind: "business" | "staff" | "sole" | "own-staff"): RequestHandler {
   return async (req: AuthenticatedRequest, res: Response) => {
     const parsed = parseTimeOffRange(req.query);
     if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.error });
@@ -31,7 +31,7 @@ export function getTimeOff(kind: "business" | "staff" | "sole"): RequestHandler 
     catch (error) { return failure(error, res); }
   };
 }
-export function postTimeOff(kind: "business" | "staff" | "sole"): RequestHandler {
+export function postTimeOff(kind: "business" | "staff" | "sole" | "own-staff"): RequestHandler {
   return async (req: AuthenticatedRequest, res: Response) => {
     const parsed = parseTimeOffPayload(req.body);
     if (!parsed.ok) return res.status(400).json({ success: false, message: parsed.error });
@@ -39,7 +39,7 @@ export function postTimeOff(kind: "business" | "staff" | "sole"): RequestHandler
     catch (error) { return failure(error, res); }
   };
 }
-export function removeTimeOff(kind: "business" | "staff" | "sole"): RequestHandler {
+export function removeTimeOff(kind: "business" | "staff" | "sole" | "own-staff"): RequestHandler {
   return async (req: AuthenticatedRequest, res: Response) => {
     const id = req.params.id;
     if (typeof id !== "string" || !id) return res.status(400).json({ success: false, message: "A time-off ID is required" });

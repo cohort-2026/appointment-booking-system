@@ -3,6 +3,7 @@ import toast from "react-hot-toast";
 import { apiFetch } from "../../../services/api";
 import { useAuth } from "../../../hooks/useAuth";
 import { Card } from "@/components/ui/card";
+import SetupReadinessPanel from "../../../components/setup/SetupReadinessPanel";
 
 type ProfileForm = {
   displayName: string;
@@ -161,6 +162,10 @@ export default function Profile() {
             </button>
           )}
         </div>
+      </div>
+
+      <div className="mb-6">
+        <SetupReadinessPanel kind="provider" />
       </div>
 
       <Card className="gap-0 overflow-hidden rounded-lg py-0 shadow-sm">

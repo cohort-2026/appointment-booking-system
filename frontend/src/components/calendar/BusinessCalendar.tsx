@@ -4,6 +4,10 @@ import toast from "react-hot-toast";
 import { ApiError, apiFetch } from "../../services/api";
 import type { BookingSlot } from "../../services/bookings";
 import AppointmentDialog from "./AppointmentDialog";
+import { Link } from "react-router-dom";
+import { CalendarDays } from "lucide-react";
+import { Button } from "../ui/button";
+import { EmptyState } from "../ui/empty-state";
 
 type CalStaff = { id: string; name: string; title: string | null; active: boolean };
 type Block = { startsAt: string; endsAt: string; staffId: string | null };
@@ -20,6 +24,10 @@ type CalAppointment = {
   customerName: string;
   serviceName: string;
   rescheduleCount: number;
+  canReschedule: boolean;
+  rescheduleBlockReason: string | null;
+  customerNotes: string | null;
+  clientNotes: string[];
 };
 
 type CalendarResponse = {
@@ -91,6 +99,10 @@ const normalizeAppointment = (raw: Record<string, unknown>): CalAppointment => {
     customerName,
     serviceName: str(raw.serviceName) || str(service.name) || "Appointment",
     rescheduleCount: Number(raw.rescheduleCount ?? 0) || 0,
+    canReschedule: raw.canReschedule === true,
+    rescheduleBlockReason: str(raw.rescheduleBlockReason) || null,
+    customerNotes: str(raw.customerNotes) || null,
+    clientNotes: Array.isArray(raw.clientNotes) ? raw.clientNotes.filter((note): note is string => typeof note === "string") : [],
   };
 };
 
@@ -139,7 +151,7 @@ const messageFrom = (err: unknown): string =>
 const dayLabel = (date: string, options: Intl.DateTimeFormatOptions): string =>
   new Date(`${date}T12:00:00Z`).toLocaleDateString("en-ZA", { ...options, timeZone: "UTC" });
 
-export default function BusinessCalendar({ onChanged }: { onChanged?: () => void }) {
+export default function BusinessCalendar({ onChanged, role = "business" }: { onChanged?: () => void; role?: "business" | "staff" }) {
   const [view, setView] = useState<"DAY" | "WEEK">("DAY");
   const [date, setDate] = useState(() => todayIn(BUSINESS_TZ));
   const [weekStaffId, setWeekStaffId] = useState<string | null>(null);
@@ -177,9 +189,9 @@ export default function BusinessCalendar({ onChanged }: { onChanged?: () => void
         const last = addDays(first, view === "WEEK" ? 7 : 1);
         const from = dayStartIso(first, BUSINESS_TZ);
         const to = dayStartIso(last, BUSINESS_TZ);
-        const staffQuery = view === "WEEK" ? `&staffId=${encodeURIComponent(weekStaffId ?? "")}` : "";
+        const staffQuery = role === "business" && view === "WEEK" ? `&staffId=${encodeURIComponent(weekStaffId ?? "")}` : "";
         const res = await apiFetch<CalendarResponse>(
-          `/business/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${staffQuery}`
+          `/${role}/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${staffQuery}`
         );
         if (!cancelled) {
           setData(res);
@@ -196,7 +208,7 @@ export default function BusinessCalendar({ onChanged }: { onChanged?: () => void
     return () => {
       cancelled = true;
     };
-  }, [view, date, weekStaffId, reloadKey]);
+  }, [view, date, weekStaffId, reloadKey, role]);
 
   const timeZone = data?.timeZone ?? BUSINESS_TZ;
   const today = todayIn(timeZone);
@@ -309,7 +321,7 @@ export default function BusinessCalendar({ onChanged }: { onChanged?: () => void
   const handleDrop = async (col: Column, colStart: number, e: DragEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     dragRef.current = null;
-    if (!drag || pending) return;
+    if (!drag || pending || role !== "business") return;
 
     const rect = e.currentTarget.getBoundingClientRect();
     const topPx = e.clientY - rect.top - drag.grabOffsetPx;
@@ -385,7 +397,7 @@ export default function BusinessCalendar({ onChanged }: { onChanged?: () => void
 
   const buttonBase = "rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50";
   const secondary = `${buttonBase} border border-slate-200 text-slate-700 hover:bg-slate-50`;
-  const primary = `${buttonBase} bg-slate-900 text-white hover:bg-slate-800`;
+  const primary = `${buttonBase} bg-linear-to-b from-(--primary-gradient-from) to-(--primary-gradient-to) text-primary-foreground hover:brightness-95`;
   const navBtn = "rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50";
 
   return (
@@ -412,9 +424,9 @@ export default function BusinessCalendar({ onChanged }: { onChanged?: () => void
             ))}
           </div>
 
-          {view === "WEEK" && (
+          {role === "business" && view === "WEEK" && (
             <select
-              aria-label="Stylist"
+              aria-label="Staff member"
               value={weekStaffId ?? ""}
               onChange={(e) => {
                 setData(null);
@@ -450,8 +462,13 @@ export default function BusinessCalendar({ onChanged }: { onChanged?: () => void
       </div>
 
       <p className="mb-3 text-xs text-slate-500">
-        Drag an appointment to a new time to move it, or select it to reschedule.
+        {role === "staff" ? "Your own diary in SAST. Select an appointment to view it or reschedule." : "Drag an appointment to a new time to move it, or select it to reschedule."}
       </p>
+      {!loading && !error && data && appointments.length === 0 && <div className="mb-4 rounded-xl border border-border bg-card">
+        <EmptyState icon={CalendarDays} title={`No appointments this ${view === "DAY" ? "day" : "week"}`}
+          description="Your working hours and time off are shown below."
+          action={role === "business" ? <Button asChild variant="outline"><Link to="/dashboard/business/profile">Share your booking link</Link></Button> : undefined} />
+      </div>}
 
       {error ? (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-5 text-sm text-red-800">
@@ -582,13 +599,16 @@ export default function BusinessCalendar({ onChanged }: { onChanged?: () => void
                   {/* Appointments */}
                   {appts.map(({ a, s, e }) => {
                     const { top, height } = place(s, e);
-                    const movable = MOVABLE_STATUSES.includes(a.status);
+                    const movable = role === "business" && a.canReschedule && MOVABLE_STATUSES.includes(a.status)
+                      && +new Date(a.startsAt) > nowMs && !loading;
                     return (
                       <button
                         key={a.id}
                         type="button"
                         draggable={movable}
+                        disabled={loading}
                         onDragStart={(ev) => {
+                          if (!movable) { ev.preventDefault(); return; }
                           const rect = ev.currentTarget.getBoundingClientRect();
                           dragRef.current = { appt: a, grabOffsetPx: ev.clientY - rect.top };
                           ev.dataTransfer.effectAllowed = "move";
@@ -639,6 +659,7 @@ export default function BusinessCalendar({ onChanged }: { onChanged?: () => void
 
       {selected && (
         <AppointmentDialog
+          role={role}
           appointment={selected}
           staffName={allStaff.find((m) => m.id === selected.staffId)?.name ?? ""}
           onClose={() => setSelected(null)}
@@ -728,7 +749,7 @@ export default function BusinessCalendar({ onChanged }: { onChanged?: () => void
                   </div>
                 )}
 
-                <div className="mt-6 flex justify-end gap-2">
+                <div className="mt-6 flex flex-wrap justify-end gap-2">
                   <button
                     type="button"
                     onClick={() => setPending(null)}

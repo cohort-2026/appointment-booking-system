@@ -14,9 +14,8 @@ export type AdminDashboardResponse = {
 
 export type AdminJobResult = {
   success: boolean;
-  attempted: number;
-  accepted: number;
-  failed: number;
+  reminders: { attempted: number; accepted: number; failed: number };
+  reviewRequests: { attempted: number; accepted: number; failed: number; skipped: number };
 };
 
 export function fetchAdminDashboard() {

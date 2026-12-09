@@ -19,6 +19,7 @@ export default function AppointmentDetails() {
   const params = new URLSearchParams(search);
   const openReschedule = params.get("action") === "reschedule";
   const [retry, setRetry] = useState(0);
+  const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
   const key = `${id}:${retry}`;
   
   const [result, setResult] = useState<{ 
@@ -87,11 +88,18 @@ export default function AppointmentDetails() {
                   {review.comment && (
                     <p className="mt-3 text-sm text-slate-600 italic">"{review.comment}"</p>
                   )}
+                  <Dialog open={reviewDialogOpen} onOpenChange={setReviewDialogOpen}>
+                    <DialogTrigger asChild><Button variant="outline" className="mt-4">Edit review</Button></DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader><DialogTitle>Edit your review</DialogTitle></DialogHeader>
+                      <ReviewForm appointmentId={result.data.id} existingReview={review} onSuccess={() => { setReviewDialogOpen(false); setRetry(value => value + 1); }} />
+                    </DialogContent>
+                  </Dialog>
                 </div>
               ) : (
                 <div className="text-center py-6">
                   <p className="text-sm text-slate-500 mb-4">How was your visit? Your feedback helps others.</p>
-                  <Dialog>
+                  <Dialog open={reviewDialogOpen} onOpenChange={setReviewDialogOpen}>
                     <DialogTrigger asChild>
                       <Button className="bg-amber-500 hover:bg-amber-600 text-white">
                         <Star className="mr-2 h-4 w-4" /> Leave a Review
@@ -103,7 +111,7 @@ export default function AppointmentDetails() {
                       </DialogHeader>
                       <ReviewForm 
                         appointmentId={result.data.id} 
-                        onSuccess={() => setRetry(n => n + 1)} // Re-fetch to hide the button and show the review
+                        onSuccess={() => { setReviewDialogOpen(false); setRetry(n => n + 1); }}
                       />
                     </DialogContent>
                   </Dialog>
