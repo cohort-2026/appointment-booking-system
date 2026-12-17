@@ -16,10 +16,10 @@ Bookings are free in the MVP. Package and upgrade-request screens do not mean th
 
 ## 2. Before testing
 
-### Use an approved environment
+### Getting started
 
-- Use the staging/test URL and test accounts supplied by the team. This guide does not include credentials or a deployment URL.
-- Do not use production customer data, real email addresses, or real appointment details. Do not run destructive tests against a shared database.
+- Open the deployed URL supplied by the team and use the provided test accounts.
+- Use only approved test data and mailboxes; do not use real customer or appointment details.
 - Ask the team before triggering manual jobs, sending real emails, changing admin settings, or testing account lockout/rate limits.
 - Use a current desktop browser and at least one narrow/mobile viewport. Record browser and operating system with every defect.
 
@@ -27,9 +27,7 @@ Bookings are free in the MVP. Package and upgrade-request screens do not mean th
 
 Ask the coordinator for separate verified accounts for customer, sole provider, business owner, business staff, and admin roles. Test role boundaries with separate accounts; do not promote or modify shared accounts.
 
-The checked-in regular seed script creates package records, not demo users. The admin seed requires private `ADMIN_EMAIL` and `ADMIN_PASSWORD` configuration. Do not assume that test accounts exist in a newly reset environment.
-
-For booking scenarios, prepare:
+For booking scenarios, ask the coordinator for:
 
 1. A verified sole-provider account or business with a complete public profile.
 2. At least one active service with a duration and, if relevant, recovery/buffer time.
@@ -51,7 +49,7 @@ Do not share OTPs, reset codes, invitation tokens, review links, passwords, cook
 | Administrator | `/dashboard/admin` |
 | Reviews | Public provider profiles and the role-specific dashboard review pages |
 
-The app also includes profile, calendar, analytics, client, setup-readiness, package, and appointment-detail areas. Use the dashboard navigation to find role-specific pages.
+Paths above are relative to the supplied deployed URL. The app also includes profile, calendar, analytics, client, setup-readiness, package, and appointment-detail areas. Use the dashboard navigation to find role-specific pages.
 
 ## 3. Test approach
 
@@ -117,11 +115,11 @@ Use the system's configured timezone when comparing availability and appointment
 
 ### G. Reviews and review requests
 
-- After an eligible completed appointment, check the review-request experience if the test environment supports sending/processing review messages.
+- After an eligible completed appointment, check the review-request experience if review messages are available on the deployed site.
 - Submit one review, check rating/comment validation, then verify the review appears on the public provider profile.
 - Test duplicate submission and an eligible review edit. Confirm a customer cannot review a visit they do not own or one that is not eligible.
 - As a provider/business owner, reply to an eligible review. As admin, hide and restore a review using a test record and confirm public visibility changes.
-- Do not reuse or publish review-request tokens. If no email arrives, record mail configuration and job timing as environment dependencies rather than assuming the UI flow is broken.
+- Do not reuse or publish review-request tokens. If no email arrives, record when it was expected and ask the team to check delivery.
 
 ### H. Clients, analytics, packages, and admin
 
@@ -145,8 +143,7 @@ These are known from the checked-in code/review and should be recorded as expect
 - `/manage/:token` currently redirects to the customer appointments page. The logged-out token-based management experience should not be marked as passing.
 - The Sprint 1 review identified gaps around durable booking/cancellation/reschedule email delivery, the admin sent-message UI, reminder batching/recovery, cross-tab/session edge cases, and account-aware/concurrent authentication limits. Recheck current behavior and issue status before treating any as resolved.
 - Sprint 2 review-request outbox processing is a distinct flow; it does not by itself prove booking notification delivery is durable.
-- Local unit/UI tests use mocks and do not demonstrate deployed email, cron, cookie, or production database behavior.
-- No production deployment or live service behavior is verified by this guide.
+- The behavior of the deployed site, including email delivery and scheduled reminders, still needs to be verified.
 
 If a test depends on a feature marked incomplete, document the observed behavior and report it as a gap; do not work around the missing feature or change shared records to force a pass.
 
@@ -155,7 +152,7 @@ If a test depends on a feature marked incomplete, document the observed behavior
 Include:
 
 - **Title:** short description and affected role/area
-- **Environment:** test URL, build/commit if known, browser/OS, viewport
+- **Where tested:** deployed URL, browser/OS, viewport
 - **Role and setup:** test role and the relevant service/availability/appointment state (no credentials)
 - **Steps to reproduce:** numbered, minimal, repeatable steps
 - **Expected result:**
@@ -166,6 +163,3 @@ Include:
 
 Report suspected data exposure, cross-role access, lost appointments, or unauthorized changes promptly to the project coordinator. Do not try to access real users' data to confirm a suspicion.
 
-## 7. Automated test coverage note
-
-The checked-in frontend has `frontend/tests/booking.test.tsx`, which exercises mocked booking journeys. The backend package does not expose a standard test script in `backend/package.json`; database foundation verification scripts are separate. These checks are useful but do not replace the manual role, integration, email, migration, and deployment scenarios above. Ask the coordinator for the approved commands and environment before running database verification against a shared database.
